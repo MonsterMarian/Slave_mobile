@@ -59,7 +59,11 @@ export function TabyView({ doNastaveni }: { doNastaveni: () => void }) {
   if (pripojeno === false) {
     return (
       <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-        <p className="text-sm text-muted-foreground">Taby jdou přes Supabase. Nejdřív se přihlas v Nastavení.</p>
+        <p className="text-sm text-muted-foreground">Taby jdou přes databázi, nejdřív se přihlas v Nastavení.</p>
+        {/* Sdílet relaci z BN/MW nejde: Android dává každé appce vlastní úložiště a refresh token se při obnově mění, druhá appka by tu první odhlásila. */}
+        <p className="text-sm text-muted-foreground">
+          Přihlášení z BetterNotes a MicroWins se sem nepřenese, Android ho drží pro každou appku zvlášť. Přihlas se tu jednou stejným účtem a appka si ho zapamatuje.
+        </p>
         <Button variant="brand" className="h-11" onClick={doNastaveni}>
           Otevřít Nastavení
         </Button>
@@ -81,7 +85,9 @@ export function TabyView({ doNastaveni }: { doNastaveni: () => void }) {
       </Button>
       {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
       {pripojeno && !taby.length && !chyba ? (
-        <p className="text-sm text-muted-foreground">Zatím nic. V Kiwi musí být rozšíření S/_ave Taby přihlášené stejným účtem.</p>
+        <p className="text-sm text-muted-foreground">
+          Zatím nic. Rozšíření S/_ave Taby v Kiwi má vlastní přihlášení: v Kiwi otevři ⋮ → Rozšíření → S/_ave Taby a přihlas se stejným účtem jako tady.
+        </p>
       ) : null}
 
       <ul className="flex flex-col gap-2">

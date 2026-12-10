@@ -62,7 +62,10 @@ export function PrikazyView({ doNastaveni }: { doNastaveni: () => void }) {
   if (pripojeno === false) {
     return (
       <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-        <p className="text-sm text-muted-foreground">Příkazy pro PC jdou přes Supabase. Nejdřív se přihlas v Nastavení.</p>
+        <p className="text-sm text-muted-foreground">Příkazy pro PC jdou přes databázi, nejdřív se přihlas v Nastavení.</p>
+        <p className="text-sm text-muted-foreground">
+          Přihlášení z BetterNotes a MicroWins se sem nepřenese, Android ho drží pro každou appku zvlášť. Přihlas se tu jednou stejným účtem a appka si ho zapamatuje.
+        </p>
         <Button variant="brand" className="h-11" onClick={doNastaveni}>
           Otevřít Nastavení
         </Button>

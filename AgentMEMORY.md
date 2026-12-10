@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-11-04 12:29
+Aktualizováno: 2026-12-10 09:17
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -32,6 +32,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-10 — Taby a Příkaz bez přihlášení vysvětlují, že přihlášení z BN/MW se nepřenáší (červená poznámka „Další Ai projekt“), prázdné Taby říkají, kde se přihlásit rozšíření v Kiwi. OTA 2026.12.10.08.16.
 - 2026-11-03 — Tabulky: šířka sloupce podle textu (canvas measureText, 48–280 px) nebo ruční tažením úchytu v záhlaví
   (`List.sirky`, 48–600 px, dvojí ťuknutí = zpět podle textu); export .xlsx s `<cols>` a `_xlfn.` u CONCAT/TEXTJOIN/IFS/XLOOKUP.
   Vzorce rozšířené o ~45 funkcí (SUMIF(S), COUNTIF(S), VLOOKUP/XLOOKUP/INDEX/MATCH, IFERROR, textové…); chyba v argumentu
@@ -58,6 +59,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - V localStorage telefonu zůstal mrtvý klíč `slave:accent` z testu výběru barev (nic ho nečte).
 
 ## Rozhodnutí a poznámky
+- 2026-12-10 — Přihlášení se mezi BN/MW/SlaveMobil/Kiwi rozšířením NESDÍLÍ a sdílet nemá: každá appka má vlastní WebView úložiště a Supabase refresh token rotuje (druhá appka by po obnově tu první odhlásila). Každý klient se přihlásí jednou sám. Po přechodu na společný projekt (2026-11-16) `prejdiNaProjekt()` starou relaci smazal, proto se appka po aktualizaci ptala znovu.
 - 2026-11-03 — Úložiště `localStorage` (`slave:kalendar`, `slave:tabulky`), stejně jako téma a spárování.
   Poškozený JSON appku neshodí, zkopíruje se do `<klíč>:zaloha`, ať ho další uložení nesmaže.
 - 2026-11-03 — Buňka se píše rovnou do dat při každém znaku (žádný „draft"), ukládá se 400 ms po změně
@@ -102,3 +104,4 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - 2026-11-03 11:47 — test na telefonu (APK 2026.11.03.10.40): ikona S/_ave, modrá v obou režimech, OTA „Máš nejnovější verzi"; testovací data smazána, appka na Kalendáři.
 - 2026-11-03 13:54 — export .xlsx, mazání listu, Zpět zavře dialog; testy + build + openpyxl OK, APK + OTA 2026.11.03.12.51
   v telefonu, ruční test na telefonu přerušen na pokyn uživatele.
+- 2026-12-10 09:17 — taby z Kiwi chtějí přihlášení i s BN/MW → není chyba, sdílet nejde; lepší hlášky v Taby/Příkaz, OTA 2026.12.10.08.16.
