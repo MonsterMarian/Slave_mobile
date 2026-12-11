@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-12-10 09:17
+Aktualizováno: 2026-12-11 14:05
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -32,6 +32,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-11 — Offline změny tabulek/kalendáře odejdou hned po připojení: posluchač `online` + při chybě sítě a neodeslaných změnách (`neodeslane`) nový pokus každých 5 s. OTA 2026.12.11.14.01. V telefonu NEOVĚŘENO.
 - 2026-12-10 — Taby a Příkaz bez přihlášení vysvětlují, že přihlášení z BN/MW se nepřenáší (červená poznámka „Další Ai projekt“), prázdné Taby říkají, kde se přihlásit rozšíření v Kiwi. OTA 2026.12.10.08.16.
 - 2026-11-03 — Tabulky: šířka sloupce podle textu (canvas measureText, 48–280 px) nebo ruční tažením úchytu v záhlaví
   (`List.sirky`, 48–600 px, dvojí ťuknutí = zpět podle textu); export .xlsx s `<cols>` a `_xlfn.` u CONCAT/TEXTJOIN/IFS/XLOOKUP.

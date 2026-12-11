@@ -4,7 +4,8 @@
  * Telefon dál pracuje s localStorage (jde i offline). Synchronizace porovná tři verze každé položky:
  * místní, vzdálenou a poslední společnou (`slave:sync:<kolekce>`), takže pozná, kdo co změnil
  * nebo smazal - i když byl telefon mezitím offline. Když změnili oba, vyhraje vzdálená verze.
- * Spouští se po uložení, při startu, při návratu do appky a při změně v databázi (realtime).
+ * Spouští se po uložení, při startu, při návratu do appky, po obnovení sítě a při změně v databázi (realtime).
+ * Bez signálu a s neodeslanými změnami se zkouší každých 5 s.
  */
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { klient } from "./supabase";
@@ -141,11 +142,26 @@ async function probehni(k: Kolekce): Promise<void> {
   ulozJson(zakladKey(k), s.zaklad);
 }
 
+/** Má telefon změny, které databáze ještě nemá (oproti poslední společné verzi)? */
+export function neodeslane(mistni: { id: string }[], zaklad: Record<string, string>): boolean {
+  const ids = new Set(mistni.map((x) => x.id));
+  return mistni.some((x) => zaklad[x.id] !== stabilni(x)) || Object.keys(zaklad).some((id) => !ids.has(id));
+}
+
+const ZNOVU_OFFLINE_MS = 5_000;
+const bezSite = (zprava: string) => navigator.onLine === false || /fetch|network|load failed/i.test(zprava);
+
 export function synchronizuj(k: Kolekce): Promise<void> {
   const dalsi = (fronta.get(k) ?? Promise.resolve()).then(() =>
     probehni(k).then(
       () => void (stav = { chyba: "", posledni: Date.now() }),
-      (e: unknown) => void (stav = { ...stav, chyba: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => {
+        const chyba = e instanceof Error ? e.message : String(e);
+        stav = { ...stav, chyba };
+        // Událost `online` ve WebView chodí nespolehlivě a "Wi-Fi bez internetu" ji nespustí vůbec.
+        const zaklad = (nactiJson(zakladKey(k)) as Record<string, string> | null) ?? {};
+        if (bezSite(chyba) && neodeslane(DEF[k].nacti(), zaklad)) naplanuj(k, ZNOVU_OFFLINE_MS);
+      },
     ).then(() => ohlas("stav")),
   );
   fronta.set(k, dalsi);
@@ -197,9 +213,12 @@ export function spustSync(): () => void {
   const viditelne = () => {
     if (document.visibilityState === "visible") KOLEKCE.forEach((k) => naplanuj(k, 0));
   };
+  const online = () => KOLEKCE.forEach((k) => naplanuj(k, 0));
   document.addEventListener("visibilitychange", viditelne);
+  window.addEventListener("online", online);
   return () => {
     auth?.data.subscription.unsubscribe();
     document.removeEventListener("visibilitychange", viditelne);
+    window.removeEventListener("online", online);
   };
 }

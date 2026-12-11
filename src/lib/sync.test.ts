@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sloucit, stabilni } from "./sync";
+import { neodeslane, sloucit, stabilni } from "./sync";
 
 type X = { id: string; v: number };
 const x = (id: string, v: number): X => ({ id, v });
@@ -57,5 +57,14 @@ describe("sloucit", () => {
     expect(s2.nahrat).toEqual([]);
     expect(s2.smazat).toEqual([]);
     expect(s2.vysledek).toEqual(s1.vysledek);
+  });
+});
+
+describe("neodeslane", () => {
+  it("pozná novou, upravenou i smazanou položku", () => {
+    expect(neodeslane([x("a", 1)], zaklad(x("a", 1)))).toBe(false);
+    expect(neodeslane([x("a", 1), x("b", 1)], zaklad(x("a", 1)))).toBe(true);
+    expect(neodeslane([x("a", 2)], zaklad(x("a", 1)))).toBe(true);
+    expect(neodeslane([], zaklad(x("a", 1)))).toBe(true);
   });
 });
