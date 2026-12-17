@@ -8,6 +8,7 @@ import {
   CloudUpload,
   Mic,
   Pause,
+  PhoneCall,
   PhoneOutgoing,
   Play,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   UserPlus,
   X,
 } from "lucide-react";
@@ -42,6 +44,7 @@ import {
   formatujDatumHovoru,
   formatujDelku,
   HOVORY_TABULKA_ID,
+  importujAudioHovoru,
   lokaceHovoru,
   nactiAudioBase64,
   nactiHovory,
@@ -51,6 +54,7 @@ import {
   nastavPrichoziHovory,
   nastavZdrojZvuku,
   odebirejHovory,
+  odhadLokaceCisla,
   otevriUsnadneni,
   posunPrehravani,
   pozadejOpravneniHovoru,
@@ -72,6 +76,13 @@ import {
   type StavPrehravani,
   type VysledekHovoru,
 } from "@/lib/hovory";
+import {
+  jeOdorikNastaveny,
+  nactiOdorik,
+  objednejCallbackOdorik,
+  parsujNazevOdorikSouboru,
+  synchronizujOdorikNahravky,
+} from "@/lib/odorik";
 import { isNative } from "@/lib/native";
 import { cn } from "@/lib/utils";
 
@@ -180,6 +191,9 @@ export function HovoryView({
   const [aiPrace, setAiPrace] = React.useState(false);
   const [cloudPrace, setCloudPrace] = React.useState(false);
   const [pridaneUkoly, setPridaneUkoly] = React.useState<Record<string, boolean>>({});
+  const [voipCislo, setVoipCislo] = React.useState("");
+  const [voipPrace, setVoipPrace] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
   const autoZpracovane = React.useRef(new Set<string>());
 
   const native = isNative();
@@ -273,6 +287,10 @@ export function HovoryView({
       setStav(s);
       if (!s.playingId) setPrehr(PRAZDNE_PREHR);
       zpracujNoveHovory(list);
+      // Pokud přibyly Odorik nahrávky v Supabase Storage, automaticky je stáhne
+      void synchronizujOdorikNahravky(new Set(list.map((h) => h.id))).then((n) => {
+        if (n > 0) void nactiHovory().then(zpracujNoveHovory);
+      });
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
     }
@@ -387,6 +405,56 @@ export function HovoryView({
     const zprava = zapisDoTabulkyKontakty({ ...h, note: poznamkaDraft.trim() });
     setInfo(zprava);
   };
+
+  const zavolatVoip = async () => {
+    setChyba("");
+    setInfo("");
+    setVoipPrace(true);
+    try {
+      const cfg = nactiOdorik();
+      await objednejCallbackOdorik(cfg, voipCislo);
+      setInfo(`Odorik callback objednán na ${voipCislo} – zvedni příchozí hovor (funguje i ve sluchátkách).`);
+      setVoipCislo("");
+    } catch (e) {
+      setChyba(e instanceof Error ? e.message : String(e));
+    } finally {
+      setVoipPrace(false);
+    }
+  };
+
+  const importovatSoubor = async (file: File) => {
+    setChyba("");
+    setInfo("");
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      const base64 = btoa(bin);
+      const parsed = parsujNazevOdorikSouboru(file.name, nactiOdorik().caller);
+      const number = parsed?.number || file.name.replace(/\.[^.]+$/, "");
+      await importujAudioHovoru({
+        id: `imp_${Date.now()}`,
+        timestamp: parsed?.timestamp || file.lastModified || Date.now(),
+        number,
+        contactName: "",
+        location: odhadLokaceCisla(number),
+        durationSec: parsed?.durationSec || 1,
+        direction: parsed?.direction || "outgoing",
+        simName: parsed ? "Odorik VoIP" : "Import audia",
+        fileName: file.name,
+        base64,
+      });
+      setInfo(`Nahrávka „${file.name}“ importována do tabulky.`);
+      void obnov();
+    } catch (e) {
+      setChyba(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const maOdorik = jeOdorikNastaveny();
 
   return (
     <div className="flex flex-col gap-3 px-4 py-4">
@@ -523,6 +591,24 @@ export function HovoryView({
               >
                 <Mic className="size-4" /> {testBezi ? "Nahrávám test (4 s)…" : "Zkušební nahrávka (4 s)"}
               </Button>
+              <Button
+                variant="outline"
+                className="h-10 gap-1.5 text-xs"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="size-4" /> Import audio
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.ogg,.amr"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void importovatSoubor(f);
+                }}
+              />
               <Button variant="ghost" className="h-10 gap-1.5 text-xs" onClick={() => void obnov()}>
                 <RefreshCw className="size-4" /> Obnovit
               </Button>
@@ -530,6 +616,45 @@ export function HovoryView({
           </CardContent>
         </Card>
       )}
+
+      {/* VoIP Odorik dialer: funguje i v Bluetooth sluchátkách s čistým 2stranným nahráváním */}
+      <Card>
+        <CardContent className="flex flex-col gap-2 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-medium">
+              <PhoneCall className="size-3.5 text-brand" /> VoIP volání (Odorik – i ve sluchátkách)
+            </span>
+            {!maOdorik && (
+              <button type="button" onClick={doNastaveni} className="text-xs text-brand underline">
+                Nastavit Odorik
+              </button>
+            )}
+          </div>
+          {maOdorik ? (
+            <div className="flex gap-2">
+              <Input
+                type="tel"
+                value={voipCislo}
+                onChange={(e) => setVoipCislo(e.target.value)}
+                placeholder="Zadej číslo (+420…)"
+                className="h-10 text-sm"
+              />
+              <Button
+                variant="brand"
+                className="h-10 shrink-0 gap-1.5 px-3 text-xs"
+                disabled={voipPrace || !voipCislo.trim()}
+                onClick={() => void zavolatVoip()}
+              >
+                <PhoneCall className="size-3.5" /> {voipPrace ? "Volám…" : "Zavolat"}
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Pro nahrávání obou stran i v Bluetooth sluchátkách si propoj účet Odorik.cz v Nastavení.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Vyhledávání a filtry */}
       <div className="flex flex-col gap-2">

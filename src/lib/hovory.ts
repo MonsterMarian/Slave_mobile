@@ -103,6 +103,19 @@ interface CallRecorderPluginApi {
   }): Promise<{ updated: boolean }>;
   readCallAudioBase64(opts: { id: string }): Promise<{ base64: string; fileName: string; mimeType: string; fileSize: number }>;
   shareCall(opts: { id: string; text?: string }): Promise<void>;
+  odorikRequest(opts: { method: "GET" | "POST"; path: string; query: string }): Promise<{ status: number; body: string }>;
+  importCallAudio(opts: {
+    id: string;
+    timestamp: number;
+    number: string;
+    contactName: string;
+    location: string;
+    durationSec: number;
+    direction: string;
+    simName: string;
+    fileName: string;
+    base64: string;
+  }): Promise<{ id: string; fileName: string; fileSize: number }>;
   testRecord(opts?: { durationSec?: number }): Promise<{ started: boolean; durationSec: number }>;
   addListener(
     eventName: "callsUpdated",
@@ -492,6 +505,42 @@ export async function sdilejHovor(h: HovorZaznam): Promise<void> {
   if (typeof navigator !== "undefined" && navigator.share) {
     await navigator.share({ title: `Hovor – ${h.contactName || h.number}`, text });
   }
+}
+
+export async function odorikDotaz(
+  method: "GET" | "POST",
+  path: string,
+  params: Record<string, string>,
+): Promise<{ status: number; body: string }> {
+  const query = new URLSearchParams(params).toString();
+  if (isNative()) {
+    return CallRecorder.odorikRequest({ method, path, query });
+  }
+  const url =
+    method === "GET" && query
+      ? `https://www.odorik.cz/api/v1${path}?${query}`
+      : `https://www.odorik.cz/api/v1${path}`;
+  const res = await fetch(url, {
+    method,
+    ...(method === "POST" ? { headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: query } : {}),
+  });
+  return { status: res.status, body: await res.text() };
+}
+
+export async function importujAudioHovoru(opts: {
+  id: string;
+  timestamp: number;
+  number: string;
+  contactName: string;
+  location: string;
+  durationSec: number;
+  direction: string;
+  simName: string;
+  fileName: string;
+  base64: string;
+}): Promise<{ id: string; fileName: string; fileSize: number }> {
+  if (!isNative()) throw new Error("Import audia funguje v Android aplikaci.");
+  return CallRecorder.importCallAudio(opts);
 }
 
 export async function spustTestNahravky(durationSec = 4): Promise<void> {

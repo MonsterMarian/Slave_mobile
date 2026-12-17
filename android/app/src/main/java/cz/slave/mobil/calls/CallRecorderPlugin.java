@@ -411,10 +411,11 @@ public class CallRecorderPlugin extends Plugin {
             int n;
             while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
             String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            String fileName = entry.optString("fileName", f.getName());
             JSObject ret = new JSObject();
             ret.put("base64", b64);
-            ret.put("fileName", entry.optString("fileName", f.getName()));
-            ret.put("mimeType", "audio/wav");
+            ret.put("fileName", fileName);
+            ret.put("mimeType", guessAudioMime(fileName));
             ret.put("fileSize", f.length());
             call.resolve(ret);
         } catch (Exception e) {
@@ -442,7 +443,7 @@ public class CallRecorderPlugin extends Plugin {
             Intent send = new Intent(Intent.ACTION_SEND);
             if (f.exists()) {
                 Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", f);
-                send.setType("audio/wav");
+                send.setType(guessAudioMime(f.getName()));
                 send.putExtra(Intent.EXTRA_STREAM, uri);
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } else {
@@ -459,6 +460,124 @@ public class CallRecorderPlugin extends Plugin {
         } catch (Throwable t) {
             Log.e(TAG, "Share failed", t);
             call.reject("Sdílení selhalo: " + t.getMessage());
+        }
+    }
+
+    private static String guessAudioMime(String fileName) {
+        String lower = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) return "audio/mp4";
+        if (lower.endsWith(".ogg") || lower.endsWith(".opus")) return "audio/ogg";
+        if (lower.endsWith(".amr")) return "audio/amr";
+        return "audio/wav";
+    }
+
+    /**
+     * Nativní HTTPS dotaz na Odorik.cz API v1 (obchází CORS omezení WebView).
+     */
+    @PluginMethod
+    public void odorikRequest(PluginCall call) {
+        String method = call.getString("method", "GET");
+        String path = call.getString("path", "");
+        String query = call.getString("query", "");
+        if (path == null || !path.startsWith("/")) {
+            call.reject("Neplatná cesta Odorik API");
+            return;
+        }
+        new Thread(() -> {
+            java.net.HttpURLConnection conn = null;
+            try {
+                boolean isPost = "POST".equalsIgnoreCase(method);
+                String fullUrl = "https://www.odorik.cz/api/v1" + path + (!isPost && query != null && !query.isEmpty() ? "?" + query : "");
+                conn = (java.net.HttpURLConnection) new java.net.URL(fullUrl).openConnection();
+                conn.setRequestMethod(isPost ? "POST" : "GET");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(20000);
+                if (isPost) {
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+                    byte[] body = (query == null ? "" : query).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    try (java.io.OutputStream out = conn.getOutputStream()) {
+                        out.write(body);
+                    }
+                }
+                int status = conn.getResponseCode();
+                java.io.InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                String responseBody = "";
+                if (in != null) {
+                    try (java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
+                        byte[] buf = new byte[4096];
+                        int n;
+                        while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
+                        responseBody = baos.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+                    }
+                }
+                JSObject ret = new JSObject();
+                ret.put("status", status);
+                ret.put("body", responseBody);
+                call.resolve(ret);
+            } catch (Throwable t) {
+                call.reject("Odorik API chyba: " + t.getMessage());
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "SlaveOdorikHttp").start();
+    }
+
+    /**
+     * Importuje externí audio soubor (např. MP3/WAV z Odoriku nebo systémového nahrávání)
+     * do úložiště hovorů, aby šel přehrát v timeline a přepsat přes Gemini AI.
+     */
+    @PluginMethod
+    public void importCallAudio(PluginCall call) {
+        Context ctx = getContext();
+        String id = call.getString("id", "imp_" + System.currentTimeMillis());
+        long timestamp = call.getLong("timestamp", System.currentTimeMillis());
+        String number = call.getString("number", "");
+        String contactName = call.getString("contactName", "");
+        String location = call.getString("location", "");
+        int durationSec = Math.max(1, call.getInt("durationSec", 1));
+        String direction = call.getString("direction", "outgoing");
+        String simName = call.getString("simName", "Odorik VoIP");
+        String fileName = call.getString("fileName", id + ".mp3");
+        String base64 = call.getString("base64", "");
+
+        if (base64 == null || base64.isEmpty()) {
+            call.reject("Chybí audio data");
+            return;
+        }
+        String safeName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        File outFile = new File(CallStorage.getRecordingsDir(ctx), safeName);
+        try {
+            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(outFile)) {
+                out.write(bytes);
+            }
+            JSONObject obj = new JSONObject();
+            obj.put("id", id);
+            obj.put("timestamp", timestamp);
+            obj.put("number", number == null ? "" : number);
+            obj.put("contactName", contactName == null ? "" : contactName);
+            obj.put("location", location == null ? "" : location);
+            obj.put("durationSec", durationSec);
+            obj.put("direction", direction);
+            obj.put("simName", simName);
+            obj.put("audioPath", outFile.getAbsolutePath());
+            obj.put("fileName", outFile.getName());
+            obj.put("fileSize", outFile.length());
+            obj.put("audioSource", "VOIP_IMPORT");
+            obj.put("transcript", "");
+            obj.put("transcriptStatus", "done");
+            obj.put("transcriptError", "");
+            CallStorage.upsert(ctx, obj);
+
+            JSObject ret = new JSObject();
+            ret.put("id", id);
+            ret.put("fileName", outFile.getName());
+            ret.put("fileSize", outFile.length());
+            call.resolve(ret);
+        } catch (Throwable t) {
+            call.reject("Import audia selhal: " + t.getMessage());
         }
     }
 
