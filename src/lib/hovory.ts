@@ -179,6 +179,31 @@ export function sestavTextSdileny(h: HovorZaznam): string {
   return radky.join("\n");
 }
 
+export interface RadekPrepisu {
+  mluvci: "ja" | "protistrana" | null;
+  stitek: string;
+  text: string;
+}
+
+/**
+ * Rozdělí přepis po řádcích a rozpozná mluvčí („Já:“ vs „Volaný:“ / „Protistrana:“),
+ * aby šlo v UI barevně a přehledně odlišit, kdo co řekl.
+ */
+export function rozdelMluvci(transcript: string): RadekPrepisu[] {
+  if (!transcript || !transcript.trim()) return [];
+  return transcript
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const mJa = /^(?:já|ja|volající|operátor)\s*:\s*(.*)$/i.exec(line);
+      if (mJa) return { mluvci: "ja", stitek: "Já", text: mJa[1].trim() };
+      const mDruhy = /^(?:volaný|volany|protistrana|klient|zákazník|zakaznik|druhá strana)\s*:\s*(.*)$/i.exec(line);
+      if (mDruhy) return { mluvci: "protistrana", stitek: "Protistrana", text: mDruhy[1].trim() };
+      return { mluvci: null, stitek: "", text: line };
+    });
+}
+
 const CZ_KRAJE: Record<string, string> = {
   "31": "Česko – Středočeský kraj",
   "32": "Česko – Středočeský kraj",

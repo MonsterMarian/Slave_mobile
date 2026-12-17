@@ -7,6 +7,7 @@ import {
   HOVORY_TABULKA_NAZEV,
   lokaceHovoru,
   odhadLokaceCisla,
+  rozdelMluvci,
   sestavTabulkuHovoru,
   sestavTextSdileny,
   smerPopisek,
@@ -112,6 +113,15 @@ describe("hovory", () => {
     expect(sdileny).toContain("Jan Novák");
     expect(sdileny).toContain("Výsledek: Zájem");
     expect(sdileny).toContain("Poznámka: poslat nabídku");
+  });
+
+  it("rozpozná v přepisu řádky Já a Protistrana / Volaný", () => {
+    const radky = rozdelMluvci("Já: Dobrý den, volám ohledně webu.\nProtistrana: Ano, pošlete nabídku.\nVolaný: Díky.");
+    expect(radky).toEqual([
+      { mluvci: "ja", stitek: "Já", text: "Dobrý den, volám ohledně webu." },
+      { mluvci: "protistrana", stitek: "Protistrana", text: "Ano, pošlete nabídku." },
+      { mluvci: "protistrana", stitek: "Protistrana", text: "Díky." },
+    ]);
   });
 
   it("synchronizuje tabulku do slave:tabulky a podruhé beze změny nezapisuje", () => {

@@ -131,7 +131,7 @@ export async function analyzujAudioGemini(
     "Analyzuj tuto telefonní nahrávku v češtině a vrať POUZE platný JSON objekt s těmito poli:",
     '{ "transcript": string, "summary": string, "tasks": [{ "title": string, "date": "YYYY-MM-DD nebo prázdný řetězec", "time": "HH:MM nebo prázdný řetězec", "note": string }], "suggestedOutcome": "Zájem" | "Domluveno" | "Zavolat později" | "Nedovoláno" | "Nezájem" | "" }',
     "Pravidla:",
-    "- transcript: přesný český přepis s rozlišením mluvčích na nových řádcích ve formátu 'Já: ...' a 'Volaný: ...'. Pokud v nahrávce není žádná řeč, vrať '(bez rozpoznané řeči)'.",
+    "- transcript: přesný český přepis s rozlišením mluvčích na nových řádcích PŘESNĚ ve formátu 'Já: ...' (volající, bližší/hlasitější hlas u mikrofonu telefonu) a 'Protistrana: ...' (druhý člověk na lince z reproduktoru). Každá změna mluvčího na nový řádek. Pokud v nahrávce není žádná řeč, vrať '(bez rozpoznané řeči)'.",
     "- summary: stručné české shrnutí v 2–3 odrážkách (každá odrážka na novém řádku začínající '• ').",
     "- tasks: konkrétní domluvené termíny, schůzky nebo úkoly (jinak prázdné pole []).",
     "- suggestedOutcome: vyber nejvhodnější stav hovoru, nebo prázdný řetězec.",

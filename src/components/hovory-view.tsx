@@ -52,6 +52,7 @@ import {
   pozadejOpravneniHovoru,
   prehrajHovor,
   prepisHovorZnovu,
+  rozdelMluvci,
   sdilejHovor,
   smazHovor,
   smerPopisek,
@@ -751,12 +752,51 @@ export function HovoryView({
                 ) : null}
               </div>
 
-              {/* Přepis */}
-              <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-muted-foreground">Přepis hovoru</span>
-                <p className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm leading-relaxed">
-                  {detail.transcript || "(bez rozpoznané řeči)"}
-                </p>
+              {/* Přepis s barevným rozlišením Já / Protistrana */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Přepis hovoru</span>
+                  {detail.transcript &&
+                  !rozdelMluvci(detail.transcript).some((r) => r.mluvci !== null) ? (
+                    <button
+                      type="button"
+                      disabled={aiPrace}
+                      onClick={() => void spustGeminiAudio(detail)}
+                      className="text-[11px] text-brand underline disabled:opacity-50"
+                    >
+                      Rozlišit Já / Protistrana (Gemini)
+                    </button>
+                  ) : null}
+                </div>
+                <div className="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-lg bg-muted/40 p-3 text-sm leading-relaxed">
+                  {detail.transcript ? (
+                    rozdelMluvci(detail.transcript).map((r, i) =>
+                      r.mluvci === "ja" ? (
+                        <div key={i} className="ml-6 flex flex-col items-end gap-0.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-brand">Já</span>
+                          <div className="rounded-xl rounded-tr-sm bg-brand-muted px-3 py-1.5 text-sm text-foreground">
+                            {r.text}
+                          </div>
+                        </div>
+                      ) : r.mluvci === "protistrana" ? (
+                        <div key={i} className="mr-6 flex flex-col items-start gap-0.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-500">
+                            {detail.contactName || "Protistrana"}
+                          </span>
+                          <div className="rounded-xl rounded-tl-sm border bg-card px-3 py-1.5 text-sm text-foreground">
+                            {r.text}
+                          </div>
+                        </div>
+                      ) : (
+                        <p key={i} className="whitespace-pre-wrap text-sm">
+                          {r.text}
+                        </p>
+                      ),
+                    )
+                  ) : (
+                    <span className="text-muted-foreground">(bez rozpoznané řeči)</span>
+                  )}
+                </div>
               </div>
 
               {/* Akce: Přehrát, Sdílet, Cloud, Přepis v telefonu */}

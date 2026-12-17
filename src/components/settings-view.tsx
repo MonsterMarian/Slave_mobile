@@ -153,9 +153,14 @@ function GeminiCard() {
   }, []);
 
   const ulozit = () => {
+    const melKlic = Boolean(nactiGeminiKlic());
     ulozGeminiKlic(klic);
+    if (!melKlic && klic.trim()) {
+      nastavGeminiAudio(true);
+      setAutoAudio(true);
+    }
     setChyba("");
-    setZprava(klic.trim() ? "Gemini API klíč uložen v telefonu." : "Gemini API klíč smazán.");
+    setZprava(klic.trim() ? "Gemini API klíč uložen (automatický přepis Já/Protistrana zapnut)." : "Gemini API klíč smazán.");
   };
 
   const overit = async () => {
@@ -164,7 +169,12 @@ function GeminiCard() {
     setZprava("");
     try {
       await overGeminiKlic(klic);
+      const melKlic = Boolean(nactiGeminiKlic());
       ulozGeminiKlic(klic);
+      if (!melKlic) {
+        nastavGeminiAudio(true);
+        setAutoAudio(true);
+      }
       setZprava("Klíč funguje (Gemini 2.5 Flash připraven).");
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
