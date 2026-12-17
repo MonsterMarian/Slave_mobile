@@ -129,6 +129,7 @@ export function AppShell() {
                   setTabulka(id);
                   setTab("tabulky");
                 }}
+                doNastaveni={doNastaveni}
               />
             ) : tab === "taby" ? (
               <TabyView doNastaveni={doNastaveni} />

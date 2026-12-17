@@ -143,25 +143,42 @@ public final class CallStorage {
     }
 
     public static void updateTranscript(Context ctx, String id, String status, String transcript, String error) {
+        JSONObject patch = new JSONObject();
+        try {
+            patch.put("transcriptStatus", status);
+            if (transcript != null) patch.put("transcript", transcript);
+            patch.put("transcriptError", error == null ? "" : error);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to build transcript patch", e);
+            return;
+        }
+        updateFields(ctx, id, patch);
+    }
+
+    public static boolean updateFields(Context ctx, String id, JSONObject patch) {
+        if (id == null || id.isEmpty() || patch == null) return false;
+        boolean changed = false;
         synchronized (LOCK) {
             List<JSONObject> list = loadAll(ctx);
-            boolean changed = false;
             for (JSONObject item : list) {
                 if (id.equals(item.optString("id"))) {
                     try {
-                        item.put("transcriptStatus", status);
-                        if (transcript != null) item.put("transcript", transcript);
-                        item.put("transcriptError", error == null ? "" : error);
+                        java.util.Iterator<String> keys = patch.keys();
+                        while (keys.hasNext()) {
+                            String k = keys.next();
+                            item.put(k, patch.get(k));
+                        }
                         changed = true;
                     } catch (Exception e) {
-                        Log.e(TAG, "Failed to update transcript fields", e);
+                        Log.e(TAG, "Failed to patch call fields", e);
                     }
                     break;
                 }
             }
             if (changed) writeAllLocked(ctx, list);
         }
-        notifyListeners();
+        if (changed) notifyListeners();
+        return changed;
     }
 
     public static boolean delete(Context ctx, String id) {

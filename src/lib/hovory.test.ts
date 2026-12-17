@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  filtrujHovory,
   formatujDatumHovoru,
   formatujDelku,
   HOVORY_TABULKA_ID,
@@ -7,6 +8,7 @@ import {
   lokaceHovoru,
   odhadLokaceCisla,
   sestavTabulkuHovoru,
+  sestavTextSdileny,
   smerPopisek,
   synchronizujTabulkuHovoru,
   textPrepisuDoTabulky,
@@ -78,8 +80,10 @@ describe("hovory", () => {
     expect(t.listy[0].sirky).toEqual({ "7": 320 });
     expect(t.listy[0].bunky["0,0"]).toBe("Datum");
     expect(t.listy[0].bunky["0,3"]).toBe("Lokace");
-    expect(t.listy[0].bunky["0,7"]).toBe("Audio");
-    expect(t.listy[0].bunky["0,8"]).toBe("Přepis");
+    expect(t.listy[0].bunky["0,5"]).toBe("Výsledek");
+    expect(t.listy[0].bunky["0,9"]).toBe("Audio");
+    expect(t.listy[0].bunky["0,10"]).toBe("Shrnutí");
+    expect(t.listy[0].bunky["0,11"]).toBe("Přepis");
     // Novější hovor je první (řádek 1)
     expect(t.listy[0].bunky["1,1"]).toBe("222");
     expect(t.listy[0].bunky["2,1"]).toBe("111");
@@ -95,14 +99,32 @@ describe("hovory", () => {
     expect(lokaceHovoru({ number: "+420541123456", location: "" })).toBe("Česko – Jihomoravský kraj");
   });
 
+  it("filtruje hovory podle fulltextu, výsledku a období a skládá text ke sdílení", () => {
+    const ted = new Date(2026, 11, 17, 20, 0).getTime();
+    const list = [
+      vzorek({ id: "a", timestamp: ted - 1000, outcome: "Zájem", note: "poslat nabídku" }),
+      vzorek({ id: "b", timestamp: ted - 10 * 86_400_000, contactName: "Petr", outcome: "Nezájem", transcript: "nemám čas" }),
+    ];
+    expect(filtrujHovory(list, { hledat: "nabídku", vysledek: "vse", obdobi: "vse" }, ted).map((x) => x.id)).toEqual(["a"]);
+    expect(filtrujHovory(list, { hledat: "", vysledek: "Nezájem", obdobi: "vse" }, ted).map((x) => x.id)).toEqual(["b"]);
+    expect(filtrujHovory(list, { hledat: "", vysledek: "vse", obdobi: "7dni" }, ted).map((x) => x.id)).toEqual(["a"]);
+    const sdileny = sestavTextSdileny(list[0]);
+    expect(sdileny).toContain("Jan Novák");
+    expect(sdileny).toContain("Výsledek: Zájem");
+    expect(sdileny).toContain("Poznámka: poslat nabídku");
+  });
+
   it("synchronizuje tabulku do slave:tabulky a podruhé beze změny nezapisuje", () => {
-    const list = [vzorek()];
+    const list = [vzorek({ outcome: "Domluveno", summary: "• Schůzka zítra", audioUrl: "https://example.com/a.wav" })];
     expect(synchronizujTabulkuHovoru(list)).toBe(true);
     const ulozene = nactiTabulky();
     expect(ulozene).toHaveLength(1);
     expect(ulozene[0].id).toBe(HOVORY_TABULKA_ID);
     expect(ulozene[0].listy[0].bunky["1,3"]).toBe("Česko (mobil)");
-    expect(ulozene[0].listy[0].bunky["1,8"]).toBe("Ahoj, domluvíme se na zítra.");
+    expect(ulozene[0].listy[0].bunky["1,5"]).toBe("Domluveno");
+    expect(ulozene[0].listy[0].bunky["1,9"]).toBe("https://example.com/a.wav");
+    expect(ulozene[0].listy[0].bunky["1,10"]).toBe("• Schůzka zítra");
+    expect(ulozene[0].listy[0].bunky["1,11"]).toBe("Ahoj, domluvíme se na zítra.");
 
     // Podruhé se stejnými daty nehlásí změnu
     expect(synchronizujTabulkuHovoru(list)).toBe(false);

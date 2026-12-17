@@ -6,13 +6,16 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -261,6 +264,114 @@ public class CallRecorderPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("deleted", deleted);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void updateCallMeta(PluginCall call) {
+        String id = call.getString("id", "");
+        if (id == null || id.isEmpty()) {
+            call.reject("Chybí id hovoru");
+            return;
+        }
+        JSONObject patch = new JSONObject();
+        String[] stringFields = new String[] {
+                "outcome", "note", "summary", "transcript", "transcriptStatus", "transcriptError", "audioUrl"
+        };
+        try {
+            for (String field : stringFields) {
+                if (call.getData().has(field)) {
+                    patch.put(field, call.getString(field, ""));
+                }
+            }
+            if (call.getData().has("tasks")) {
+                patch.put("tasks", call.getArray("tasks"));
+            }
+        } catch (Exception e) {
+            call.reject("Neplatná data: " + e.getMessage());
+            return;
+        }
+        boolean ok = CallStorage.updateFields(getContext(), id, patch);
+        JSObject ret = new JSObject();
+        ret.put("updated", ok);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void readCallAudioBase64(PluginCall call) {
+        String id = call.getString("id", "");
+        if (id == null || id.isEmpty()) {
+            call.reject("Chybí id hovoru");
+            return;
+        }
+        JSONObject entry = CallStorage.findById(getContext(), id);
+        if (entry == null) {
+            call.reject("Hovor nenalezen");
+            return;
+        }
+        File f = new File(entry.optString("audioPath", ""));
+        if (!f.exists()) {
+            call.reject("Soubor nahrávky neexistuje");
+            return;
+        }
+        if (f.length() > 20L * 1024L * 1024L) {
+            call.reject("Nahrávka je větší než 20 MB");
+            return;
+        }
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f);
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            JSObject ret = new JSObject();
+            ret.put("base64", b64);
+            ret.put("fileName", entry.optString("fileName", f.getName()));
+            ret.put("mimeType", "audio/wav");
+            ret.put("fileSize", f.length());
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Nelze přečíst nahrávku: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void shareCall(PluginCall call) {
+        String id = call.getString("id", "");
+        if (id == null || id.isEmpty()) {
+            call.reject("Chybí id hovoru");
+            return;
+        }
+        Context ctx = getContext();
+        JSONObject entry = CallStorage.findById(ctx, id);
+        if (entry == null) {
+            call.reject("Hovor nenalezen");
+            return;
+        }
+        String text = call.getString("text", "");
+        File f = new File(entry.optString("audioPath", ""));
+
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            if (f.exists()) {
+                Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", f);
+                send.setType("audio/wav");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else {
+                send.setType("text/plain");
+            }
+            if (text != null && !text.isEmpty()) {
+                send.putExtra(Intent.EXTRA_TEXT, text);
+            }
+            send.putExtra(Intent.EXTRA_SUBJECT, "Hovor – " + entry.optString("contactName", entry.optString("number", "Vodafone")));
+            Intent chooser = Intent.createChooser(send, "Sdílet hovor");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(chooser);
+            call.resolve();
+        } catch (Throwable t) {
+            Log.e(TAG, "Share failed", t);
+            call.reject("Sdílení selhalo: " + t.getMessage());
+        }
     }
 
     /**

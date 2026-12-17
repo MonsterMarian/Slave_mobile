@@ -9,12 +9,27 @@ import { nactiTabulky, novyList, ulozTabulky, type List, type Tabulka } from "./
 
 export type StavPrepisu = "pending" | "transcribing" | "done" | "error";
 
+export const VYSLEDKY_HOVORU = ["Zájem", "Domluveno", "Zavolat později", "Nedovoláno", "Nezájem"] as const;
+export type VysledekHovoru = (typeof VYSLEDKY_HOVORU)[number] | "";
+
+export interface HovorUkol {
+  title: string;
+  date?: string;
+  time?: string;
+  note?: string;
+}
+
 export interface HovorZaznam {
   id: string;
   timestamp: number;
   number: string;
   contactName: string;
   location?: string;
+  outcome?: VysledekHovoru;
+  note?: string;
+  summary?: string;
+  tasks?: HovorUkol[];
+  audioUrl?: string;
   durationSec: number;
   direction: "outgoing" | "incoming" | "test" | string;
   simName: string;
@@ -63,6 +78,19 @@ interface CallRecorderPluginApi {
   stopPlayback(): Promise<{ playingId: string | null }>;
   transcribeCall(opts: { id: string }): Promise<void>;
   deleteCall(opts: { id: string }): Promise<{ deleted: boolean }>;
+  updateCallMeta(opts: {
+    id: string;
+    outcome?: string;
+    note?: string;
+    summary?: string;
+    tasks?: HovorUkol[];
+    transcript?: string;
+    transcriptStatus?: StavPrepisu;
+    transcriptError?: string;
+    audioUrl?: string;
+  }): Promise<{ updated: boolean }>;
+  readCallAudioBase64(opts: { id: string }): Promise<{ base64: string; fileName: string; mimeType: string; fileSize: number }>;
+  shareCall(opts: { id: string; text?: string }): Promise<void>;
   testRecord(opts?: { durationSec?: number }): Promise<{ started: boolean; durationSec: number }>;
   addListener(
     eventName: "callsUpdated",
@@ -79,7 +107,73 @@ const CallRecorder = registerPlugin<CallRecorderPluginApi>("CallRecorder");
 export const HOVORY_TABULKA_ID = "hovory-vodafone";
 export const HOVORY_TABULKA_NAZEV = "Hovory Vodafone";
 
-const ZAHLAVI = ["Datum", "Číslo", "Kontakt", "Lokace", "Směr", "Délka", "SIM", "Audio", "Přepis"] as const;
+const ZAHLAVI = [
+  "Datum",
+  "Číslo",
+  "Kontakt",
+  "Lokace",
+  "Směr",
+  "Výsledek",
+  "Poznámka",
+  "Délka",
+  "SIM",
+  "Audio",
+  "Shrnutí",
+  "Přepis",
+] as const;
+
+export type ObdobiFiltr = "vse" | "dnes" | "7dni" | "30dni";
+
+export interface FiltrHovoru {
+  hledat: string;
+  vysledek: VysledekHovoru | "vse";
+  obdobi: ObdobiFiltr;
+}
+
+/** Fulltextové filtrování hovorů podle textu, výsledku a období. */
+export function filtrujHovory(hovory: HovorZaznam[], filtr: FiltrHovoru, tedMs = Date.now()): HovorZaznam[] {
+  const q = filtr.hledat.trim().toLowerCase();
+  const dnesStart = new Date(tedMs);
+  dnesStart.setHours(0, 0, 0, 0);
+  const prahMs =
+    filtr.obdobi === "dnes"
+      ? dnesStart.getTime()
+      : filtr.obdobi === "7dni"
+        ? tedMs - 7 * 86_400_000
+        : filtr.obdobi === "30dni"
+          ? tedMs - 30 * 86_400_000
+          : 0;
+
+  return hovory.filter((h) => {
+    if (prahMs > 0 && h.timestamp < prahMs) return false;
+    if (filtr.vysledek !== "vse" && (h.outcome ?? "") !== filtr.vysledek) return false;
+    if (!q) return true;
+    const pole = [
+      h.contactName,
+      h.number,
+      lokaceHovoru(h),
+      h.outcome ?? "",
+      h.note ?? "",
+      h.summary ?? "",
+      h.transcript ?? "",
+    ];
+    return pole.some((p) => p.toLowerCase().includes(q));
+  });
+}
+
+export function sestavTextSdileny(h: HovorZaznam): string {
+  const radky = [
+    `Hovor: ${h.contactName || h.number || "Neznámé číslo"}${h.contactName && h.number ? ` (${h.number})` : ""}`,
+    `Datum: ${formatujDatumHovoru(h.timestamp)} · Délka: ${formatujDelku(h.durationSec)}`,
+  ];
+  const lok = lokaceHovoru(h);
+  if (lok) radky.push(`Lokace: ${lok}`);
+  if (h.outcome) radky.push(`Výsledek: ${h.outcome}`);
+  if (h.note) radky.push(`Poznámka: ${h.note}`);
+  if (h.summary) radky.push(`\nShrnutí:\n${h.summary}`);
+  if (h.transcript) radky.push(`\nPřepis:\n${h.transcript}`);
+  return radky.join("\n");
+}
 
 const CZ_KRAJE: Record<string, string> = {
   "31": "Česko – Středočeský kraj",
@@ -195,9 +289,12 @@ export function sestavTabulkuHovoru(hovory: HovorZaznam[], existujici?: Tabulka)
       h.contactName || "",
       lokaceHovoru(h),
       smerPopisek(h.direction),
+      h.outcome || "",
+      h.note || "",
       formatujDelku(h.durationSec),
       h.simName || "Vodafone CZ",
-      h.fileName || "",
+      h.audioUrl || h.fileName || "",
+      h.summary || "",
       textPrepisuDoTabulky(h),
     ];
     radka.forEach((val, c) => {
@@ -314,6 +411,30 @@ export async function prepisHovorZnovu(id: string): Promise<void> {
 export async function smazHovor(id: string): Promise<void> {
   if (!isNative()) return;
   await CallRecorder.deleteCall({ id });
+}
+
+export async function upravMetaHovoru(
+  id: string,
+  patch: Partial<Pick<HovorZaznam, "outcome" | "note" | "summary" | "tasks" | "transcript" | "transcriptStatus" | "transcriptError" | "audioUrl">>,
+): Promise<void> {
+  if (!isNative()) return;
+  await CallRecorder.updateCallMeta({ id, ...patch });
+}
+
+export async function nactiAudioBase64(id: string): Promise<{ base64: string; fileName: string; mimeType: string; fileSize: number }> {
+  if (!isNative()) throw new Error("Čtení audia funguje jen v Android aplikaci.");
+  return CallRecorder.readCallAudioBase64({ id });
+}
+
+export async function sdilejHovor(h: HovorZaznam): Promise<void> {
+  const text = sestavTextSdileny(h);
+  if (isNative()) {
+    await CallRecorder.shareCall({ id: h.id, text });
+    return;
+  }
+  if (typeof navigator !== "undefined" && navigator.share) {
+    await navigator.share({ title: `Hovor – ${h.contactName || h.number}`, text });
+  }
 }
 
 export async function spustTestNahravky(durationSec = 4): Promise<void> {

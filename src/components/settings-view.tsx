@@ -1,11 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { SwitchPill } from "@/components/ui/switch-pill";
+import {
+  nactiGeminiKlic,
+  nastavGeminiAudio,
+  overGeminiKlic,
+  pouzivatGeminiAudio,
+  ulozGeminiKlic,
+} from "@/lib/gemini-hovory";
 import { klient, prihlasenJako } from "@/lib/supabase";
 import { obnovSync, odebirej, stavSync, zapomenSync } from "@/lib/sync";
 import { getServerTheme, getTheme, setTheme, subscribeTheme } from "@/lib/theme";
@@ -133,6 +140,86 @@ function SyncCard() {
   );
 }
 
+function GeminiCard() {
+  const [klic, setKlic] = React.useState("");
+  const [autoAudio, setAutoAudio] = React.useState(false);
+  const [zprava, setZprava] = React.useState("");
+  const [chyba, setChyba] = React.useState("");
+  const [prace, setPrace] = React.useState(false);
+
+  React.useEffect(() => {
+    setKlic(nactiGeminiKlic());
+    setAutoAudio(pouzivatGeminiAudio());
+  }, []);
+
+  const ulozit = () => {
+    ulozGeminiKlic(klic);
+    setChyba("");
+    setZprava(klic.trim() ? "Gemini API klíč uložen v telefonu." : "Gemini API klíč smazán.");
+  };
+
+  const overit = async () => {
+    setPrace(true);
+    setChyba("");
+    setZprava("");
+    try {
+      await overGeminiKlic(klic);
+      ulozGeminiKlic(klic);
+      setZprava("Klíč funguje (Gemini 2.5 Flash připraven).");
+    } catch (e) {
+      setChyba(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPrace(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Sparkles className="size-4 text-brand" /> Gemini AI (přepis a shrnutí)
+        </CardTitle>
+        <CardDescription>
+          Free API klíč z Google AI Studio. Umožní přesný přepis hovorů s rozlišením mluvčích (Já / Volaný), shrnutí do bodů a automatické úkoly do Kalendáře.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <Field label="Gemini API klíč" htmlFor="gemini-key">
+          <Input
+            id="gemini-key"
+            type="password"
+            value={klic}
+            onChange={(e) => setKlic(e.target.value)}
+            placeholder="AIza…"
+            autoComplete="off"
+            className="h-11"
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="brand" className="h-11" onClick={ulozit}>
+            Uložit klíč
+          </Button>
+          <Button variant="outline" className="h-11" disabled={prace || !klic.trim()} onClick={() => void overit()}>
+            {prace ? "Ověřuji…" : "Ověřit klíč"}
+          </Button>
+        </div>
+        <ToggleRow
+          label="Automaticky přepisovat a shrnout nové hovory přes Gemini"
+          hint="Když je vypnuté, běží lokální Android přepis a Gemini spustíš ručně v detailu hovoru."
+          on={autoAudio}
+          onToggle={() => {
+            const next = !autoAudio;
+            setAutoAudio(next);
+            nastavGeminiAudio(next);
+          }}
+        />
+        {zprava ? <p className="text-sm text-brand">{zprava}</p> : null}
+        {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function SettingsView({ onZpet }: { onZpet: () => void }) {
   const theme = React.useSyncExternalStore(subscribeTheme, getTheme, getServerTheme);
 
@@ -158,6 +245,7 @@ export function SettingsView({ onZpet }: { onZpet: () => void }) {
         </CardContent>
       </Card>
 
+      <GeminiCard />
       <SyncCard />
     </div>
   );

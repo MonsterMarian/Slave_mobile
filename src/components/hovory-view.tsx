@@ -3,25 +3,44 @@
 import * as React from "react";
 import {
   AlertCircle,
+  CalendarPlus,
+  Check,
+  CloudUpload,
   Mic,
   PhoneOutgoing,
   Play,
   RefreshCw,
+  Search,
+  Share2,
   Sheet,
   ShieldCheck,
+  Sparkles,
   Square,
   Trash2,
+  UserPlus,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle, PotvrzeniDialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { SwitchPill } from "@/components/ui/switch-pill";
 import {
+  analyzujAudioGemini,
+  analyzujPrepisGemini,
+  nactiGeminiKlic,
+  nahrajAudioDoSupabase,
+  pouzivatGeminiAudio,
+  pridejUkolDoKalendare,
+  zapisDoTabulkyKontakty,
+} from "@/lib/gemini-hovory";
+import {
+  filtrujHovory,
   formatujDatumHovoru,
   formatujDelku,
   HOVORY_TABULKA_ID,
   lokaceHovoru,
+  nactiAudioBase64,
   nactiHovory,
   nactiStavHovoru,
   nastavHlidaniHovoru,
@@ -31,47 +50,159 @@ import {
   pozadejOpravneniHovoru,
   prehrajHovor,
   prepisHovorZnovu,
+  sdilejHovor,
   smazHovor,
   smerPopisek,
   spustTestNahravky,
   synchronizujTabulkuHovoru,
+  upravMetaHovoru,
+  VYSLEDKY_HOVORU,
   zastavPrehravani,
+  type HovorUkol,
   type HovorZaznam,
+  type ObdobiFiltr,
   type StavHovoru,
+  type VysledekHovoru,
 } from "@/lib/hovory";
 import { isNative } from "@/lib/native";
 import { cn } from "@/lib/utils";
 
-export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => void }) {
+const OBDOBI: { id: ObdobiFiltr; label: string }[] = [
+  { id: "vse", label: "Vše" },
+  { id: "dnes", label: "Dnes" },
+  { id: "7dni", label: "7 dní" },
+  { id: "30dni", label: "30 dní" },
+];
+
+export function HovoryView({
+  otevriTabulku,
+  doNastaveni,
+}: {
+  otevriTabulku: (id: string) => void;
+  doNastaveni: () => void;
+}) {
   const [stav, setStav] = React.useState<StavHovoru | null>(null);
   const [hovory, setHovory] = React.useState<HovorZaznam[]>([]);
   const [playingId, setPlayingId] = React.useState<string | null>(null);
-  const [detail, setDetail] = React.useState<HovorZaznam | null>(null);
+  const [detailId, setDetailId] = React.useState<string | null>(null);
   const [smazat, setSmazat] = React.useState<HovorZaznam | null>(null);
   const [testBezi, setTestBezi] = React.useState(false);
   const [chyba, setChyba] = React.useState("");
+  const [info, setInfo] = React.useState("");
+
+  // Vyhledávání a filtry
+  const [hledat, setHledat] = React.useState("");
+  const [filtrVysledek, setFiltrVysledek] = React.useState<VysledekHovoru | "vse">("vse");
+  const [filtrObdobi, setFiltrObdobi] = React.useState<ObdobiFiltr>("vse");
+
+  // Stav uvnitř detailu hovoru
+  const [poznamkaDraft, setPoznamkaDraft] = React.useState("");
+  const [aiPrace, setAiPrace] = React.useState(false);
+  const [cloudPrace, setCloudPrace] = React.useState(false);
+  const [pridaneUkoly, setPridaneUkoly] = React.useState<Record<string, boolean>>({});
+  const autoZpracovane = React.useRef(new Set<string>());
+
   const native = isNative();
+  const detail = hovory.find((h) => h.id === detailId) ?? null;
+
+  React.useEffect(() => {
+    setPoznamkaDraft(detail?.note ?? "");
+    setInfo("");
+  }, [detail?.id, detail?.note]);
+
+  const spustGeminiAudio = React.useCallback(async (h: HovorZaznam) => {
+    const klic = nactiGeminiKlic();
+    if (!klic) {
+      setChyba("Nejdřív zadej Gemini API klíč v Nastavení.");
+      return;
+    }
+    setChyba("");
+    setInfo("");
+    setAiPrace(true);
+    try {
+      await upravMetaHovoru(h.id, { transcriptStatus: "transcribing", transcriptError: "" });
+      const { base64, mimeType } = await nactiAudioBase64(h.id);
+      const res = await analyzujAudioGemini(base64, mimeType, klic);
+      await upravMetaHovoru(h.id, {
+        transcript: res.transcript || h.transcript || "(bez rozpoznané řeči)",
+        transcriptStatus: "done",
+        transcriptError: "",
+        summary: res.summary,
+        tasks: res.tasks,
+        ...(!h.outcome && res.suggestedOutcome ? { outcome: res.suggestedOutcome } : {}),
+      });
+      setInfo("Přepis s rozlišením mluvčích a AI shrnutí hotové.");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setChyba(`Gemini AI: ${msg}`);
+      await upravMetaHovoru(h.id, { transcriptStatus: "error", transcriptError: msg });
+    } finally {
+      setAiPrace(false);
+    }
+  }, []);
+
+  const spustGeminiShrnuti = React.useCallback(async (h: HovorZaznam) => {
+    const klic = nactiGeminiKlic();
+    if (!klic) {
+      setChyba("Nejdřív zadej Gemini API klíč v Nastavení.");
+      return;
+    }
+    if (!h.transcript || h.transcript === "(bez rozpoznané řeči)") {
+      setChyba("Hovor nemá text přepisu – použij tlačítko Gemini AI (audio).");
+      return;
+    }
+    setChyba("");
+    setInfo("");
+    setAiPrace(true);
+    try {
+      const res = await analyzujPrepisGemini(h.transcript, klic);
+      await upravMetaHovoru(h.id, {
+        summary: res.summary,
+        tasks: res.tasks,
+        ...(!h.outcome && res.suggestedOutcome ? { outcome: res.suggestedOutcome } : {}),
+      });
+      setInfo("AI shrnutí a úkoly vygenerované.");
+    } catch (e) {
+      setChyba(`Gemini AI: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setAiPrace(false);
+    }
+  }, []);
+
+  const zpracujNoveHovory = React.useCallback(
+    (list: HovorZaznam[]) => {
+      setHovory(list);
+      synchronizujTabulkuHovoru(list);
+      // Pokud má uživatel zapnutý Gemini cloudový přepis a API klíč, automaticky přepíše + shrne nové hovory
+      if (pouzivatGeminiAudio() && nactiGeminiKlic()) {
+        for (const h of list) {
+          if (!h.summary && !autoZpracovane.current.has(h.id) && h.transcriptStatus === "done") {
+            autoZpracovane.current.add(h.id);
+            void spustGeminiAudio(h);
+            break; // jeden po druhém
+          }
+        }
+      }
+    },
+    [spustGeminiAudio],
+  );
 
   const obnov = React.useCallback(async () => {
     try {
       const [s, list] = await Promise.all([nactiStavHovoru(), nactiHovory()]);
       setStav(s);
       setPlayingId(s.playingId);
-      setHovory(list);
-      synchronizujTabulkuHovoru(list);
+      zpracujNoveHovory(list);
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [zpracujNoveHovory]);
 
   React.useEffect(() => {
     void obnov();
     let cleanup = () => {};
     void odebirejHovory(
-      (list) => {
-        setHovory(list);
-        synchronizujTabulkuHovoru(list);
-      },
+      (list) => zpracujNoveHovory(list),
       (pid) => setPlayingId(pid),
     ).then((fn) => {
       cleanup = fn;
@@ -86,11 +217,17 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
       document.removeEventListener("visibilitychange", priNavratu);
       void zastavPrehravani();
     };
-  }, [obnov]);
+  }, [obnov, zpracujNoveHovory]);
 
   const chybiOpravneni =
     stav !== null &&
     (!stav.permissions.audio || !stav.permissions.phoneState || !stav.permissions.callLog);
+
+  const maGeminiKlic = Boolean(nactiGeminiKlic());
+  const zobrazene = React.useMemo(
+    () => filtrujHovory(hovory, { hledat, vysledek: filtrVysledek, obdobi: filtrObdobi }),
+    [hovory, hledat, filtrVysledek, filtrObdobi],
+  );
 
   const togglePlay = async (id: string) => {
     setChyba("");
@@ -122,10 +259,52 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
     otevriTabulku(HOVORY_TABULKA_ID);
   };
 
+  const ulozitVysledek = async (h: HovorZaznam, outcome: VysledekHovoru) => {
+    const next = h.outcome === outcome ? "" : outcome;
+    await upravMetaHovoru(h.id, { outcome: next });
+  };
+
+  const ulozitPoznamku = async (h: HovorZaznam) => {
+    await upravMetaHovoru(h.id, { note: poznamkaDraft.trim() });
+    setInfo("Poznámka uložena.");
+  };
+
+  const nahratDoCloudu = async (h: HovorZaznam) => {
+    setChyba("");
+    setInfo("");
+    setCloudPrace(true);
+    try {
+      const { base64, fileName } = await nactiAudioBase64(h.id);
+      const url = await nahrajAudioDoSupabase(base64, fileName);
+      await upravMetaHovoru(h.id, { audioUrl: url });
+      setInfo("Audio nahráno do Supabase Storage (odkaz je v tabulce i pro PC).");
+    } catch (e) {
+      setChyba(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCloudPrace(false);
+    }
+  };
+
+  const pridatDoKalendare = (ukol: HovorUkol, idx: number, h: HovorZaznam) => {
+    pridejUkolDoKalendare(ukol, h);
+    setPridaneUkoly((prev) => ({ ...prev, [`${h.id}:${idx}`]: true }));
+    setInfo(`Přidáno do Kalendáře: ${ukol.title}`);
+  };
+
+  const zapsatDoKontaktu = (h: HovorZaznam) => {
+    const zprava = zapisDoTabulkyKontakty({ ...h, note: poznamkaDraft.trim() });
+    setInfo(zprava);
+  };
+
   return (
     <div className="flex flex-col gap-3 px-4 py-4">
       <div className="flex items-center gap-2">
         <h1 className="flex-1 text-lg font-semibold tracking-tight">Hovory Vodafone</h1>
+        {!maGeminiKlic && (
+          <Button variant="outline" className="h-10 gap-1.5 text-xs" onClick={doNastaveni}>
+            <Sparkles className="size-4 text-brand" /> Gemini klíč
+          </Button>
+        )}
         <Button variant="outline" className="h-10 gap-1.5 text-xs" onClick={otevritVTabulkach}>
           <Sheet className="size-4 text-brand" /> Tabulka
         </Button>
@@ -153,7 +332,7 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
             </div>
             <CardDescription>
               {stav?.vodafoneSim
-                ? "Odchozí hovory z této SIM se automaticky nahrají, uloží do tabulky a přepíšou do češtiny."
+                ? "Odchozí hovory se nahrají, uloží do tabulky, přepíšou a přes Gemini AI shrnou."
                 : chybiOpravneni
                   ? "Povol oprávnění telefonu, aby šla rozpoznat Vodafone SIM."
                   : "SIM karta Vodafone nebyla nalezena."}
@@ -223,7 +402,66 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
         </Card>
       )}
 
+      {/* Vyhledávání a filtry */}
+      <div className="flex flex-col gap-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={hledat}
+            onChange={(e) => setHledat(e.target.value)}
+            placeholder="Hledat v přepisech, kontaktech, poznámkách…"
+            className="h-10 pl-9 text-sm"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {OBDOBI.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              onClick={() => setFiltrObdobi(o.id)}
+              className={cn(
+                "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                filtrObdobi === o.id
+                  ? "border-transparent bg-brand-muted text-brand"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {o.label}
+            </button>
+          ))}
+          <span className="mx-1 h-4 w-px shrink-0 bg-border" />
+          <button
+            type="button"
+            onClick={() => setFiltrVysledek("vse")}
+            className={cn(
+              "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+              filtrVysledek === "vse"
+                ? "border-transparent bg-secondary text-secondary-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Všechny stavy
+          </button>
+          {VYSLEDKY_HOVORU.map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setFiltrVysledek(filtrVysledek === v ? "vse" : v)}
+              className={cn(
+                "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                filtrVysledek === v
+                  ? "border-transparent bg-brand text-brand-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
+      {info ? <p className="text-sm text-brand">{info}</p> : null}
 
       <div className="overflow-hidden rounded-xl border bg-card">
         <div className="overflow-x-auto">
@@ -234,20 +472,23 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
                 <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Datum</th>
                 <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Kontakt / Číslo</th>
                 <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Lokace</th>
+                <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Výsledek</th>
                 <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Délka</th>
-                <th className="min-w-[200px] px-2.5 py-2.5 font-medium">Přepis</th>
-                <th className="w-10 px-1 py-2.5" />
+                <th className="min-w-[200px] px-2.5 py-2.5 font-medium">Shrnutí / Přepis</th>
+                <th className="w-20 px-1 py-2.5" />
               </tr>
             </thead>
             <tbody>
-              {hovory.length === 0 ? (
+              {zobrazene.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">
-                    Zatím žádné nahrané hovory. Zavolej z Vodafone SIM nebo spusť zkušební nahrávku.
+                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    {hovory.length === 0
+                      ? "Zatím žádné nahrané hovory. Zavolej z Vodafone SIM nebo spusť zkušební nahrávku."
+                      : "Žádný hovor neodpovídá filtru."}
                   </td>
                 </tr>
               ) : (
-                hovory.map((h) => {
+                zobrazene.map((h) => {
                   const hraje = playingId === h.id;
                   return (
                     <tr key={h.id} className="border-b last:border-b-0">
@@ -265,16 +506,25 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
                         {formatujDatumHovoru(h.timestamp)}
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2 align-top">
-                        <div className="font-medium leading-tight">
-                          {h.contactName || h.number || "Neznámé číslo"}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {h.contactName && h.number ? `${h.number} · ` : ""}
-                          {smerPopisek(h.direction)}
-                        </div>
+                        <button type="button" onClick={() => setDetailId(h.id)} className="text-left">
+                          <div className="font-medium leading-tight">
+                            {h.contactName || h.number || "Neznámé číslo"}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {h.contactName && h.number ? `${h.number} · ` : ""}
+                            {smerPopisek(h.direction)}
+                          </div>
+                        </button>
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2 align-top text-xs text-muted-foreground">
                         {lokaceHovoru(h) || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2 align-top">
+                        <button type="button" onClick={() => setDetailId(h.id)}>
+                          <Badge variant={h.outcome ? "brand" : "outline"}>
+                            {h.outcome || "+ Stav"}
+                          </Badge>
+                        </button>
                       </td>
                       <td className="tabular whitespace-nowrap px-2.5 py-2 align-top text-xs">
                         {formatujDelku(h.durationSec)}
@@ -296,25 +546,35 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
                         ) : (
                           <button
                             type="button"
-                            onClick={() => setDetail(h)}
+                            onClick={() => setDetailId(h.id)}
                             className={cn(
                               "line-clamp-3 text-left text-xs leading-relaxed hover:underline",
-                              !h.transcript && "text-muted-foreground",
+                              !h.summary && !h.transcript && "text-muted-foreground",
                             )}
                           >
-                            {h.transcript || "(bez rozpoznané řeči)"}
+                            {h.summary || h.transcript || "(bez rozpoznané řeči)"}
                           </button>
                         )}
                       </td>
-                      <td className="px-1 py-2 align-top">
-                        <Button
-                          variant="ghost"
-                          className="size-9 text-destructive"
-                          aria-label="Smazat nahrávku"
-                          onClick={() => setSmazat(h)}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
+                      <td className="whitespace-nowrap px-1 py-2 align-top">
+                        <div className="flex items-center">
+                          <Button
+                            variant="ghost"
+                            className="size-9"
+                            aria-label="Sdílet hovor"
+                            onClick={() => void sdilejHovor(h)}
+                          >
+                            <Share2 className="size-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className="size-9 text-destructive"
+                            aria-label="Smazat nahrávku"
+                            onClick={() => setSmazat(h)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -325,14 +585,15 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
         </div>
       </div>
 
-      <Dialog open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
+      {/* Detail hovoru: CRM, Gemini AI, úkoly do Kalendáře, Kontakty, sdílení & cloud */}
+      <Dialog open={detail !== null} onOpenChange={(o) => !o && setDetailId(null)}>
         <DialogContent>
           <DialogTitle>
-            {detail ? detail.contactName || detail.number || "Přepis hovoru" : "Přepis hovoru"}
+            {detail ? detail.contactName || detail.number || "Detail hovoru" : "Detail hovoru"}
           </DialogTitle>
           {detail && (
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
                 <span>{formatujDatumHovoru(detail.timestamp)}</span>
                 <span>
                   {formatujDelku(detail.durationSec)} · {detail.simName}
@@ -341,25 +602,156 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
               {lokaceHovoru(detail) ? (
                 <p className="text-xs text-muted-foreground">Lokace: {lokaceHovoru(detail)}</p>
               ) : null}
-              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm leading-relaxed">
-                {detail.transcript || "(bez rozpoznané řeči)"}
-              </p>
+
+              {/* Mini CRM: Výsledek + Poznámka */}
+              <div className="flex flex-col gap-2 rounded-lg border p-3">
+                <span className="text-xs font-medium text-muted-foreground">Výsledek hovoru (CRM)</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {VYSLEDKY_HOVORU.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => void ulozitVysledek(detail, v)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                        detail.outcome === v
+                          ? "border-transparent bg-brand text-brand-foreground"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <Input
+                    value={poznamkaDraft}
+                    onChange={(e) => setPoznamkaDraft(e.target.value)}
+                    placeholder="Poznámka k hovoru…"
+                    className="h-9 text-sm"
+                  />
+                  <Button variant="secondary" className="h-9 shrink-0 px-3 text-xs" onClick={() => void ulozitPoznamku(detail)}>
+                    Uložit
+                  </Button>
+                </div>
+                <Button
+                  variant="outline"
+                  className="h-9 justify-start gap-1.5 text-xs"
+                  onClick={() => zapsatDoKontaktu(detail)}
+                >
+                  <UserPlus className="size-4 text-brand" /> Zapsat status do tabulky Kontakty
+                </Button>
+              </div>
+
+              {/* Gemini AI: Přepis s mluvčími + Shrnutí + Úkoly */}
+              <div className="flex flex-col gap-2 rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-medium">
+                    <Sparkles className="size-3.5 text-brand" /> Gemini AI
+                  </span>
+                  {!maGeminiKlic && (
+                    <button type="button" onClick={doNastaveni} className="text-xs text-brand underline">
+                      Nastavit API klíč
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="brand"
+                    className="h-9 gap-1.5 text-xs"
+                    disabled={aiPrace}
+                    onClick={() => void spustGeminiAudio(detail)}
+                  >
+                    <Sparkles className="size-3.5" />
+                    {aiPrace ? "Analyzuji…" : "Přepis (Já/Volaný) + shrnutí"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="h-9 gap-1.5 text-xs"
+                    disabled={aiPrace || !detail.transcript}
+                    onClick={() => void spustGeminiShrnuti(detail)}
+                  >
+                    Shrnout text
+                  </Button>
+                </div>
+
+                {detail.summary ? (
+                  <div className="whitespace-pre-wrap rounded-md bg-muted/50 p-2.5 text-xs leading-relaxed">
+                    {detail.summary}
+                  </div>
+                ) : null}
+
+                {detail.tasks && detail.tasks.length > 0 ? (
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    <span className="text-xs font-medium text-muted-foreground">Domluvené úkoly / termíny</span>
+                    {detail.tasks.map((u, idx) => {
+                      const pridano = Boolean(pridaneUkoly[`${detail.id}:${idx}`]);
+                      return (
+                        <div key={`${u.title}-${idx}`} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-medium">{u.title}</div>
+                            {(u.date || u.time) && (
+                              <div className="text-[11px] text-muted-foreground">
+                                {[u.date, u.time].filter(Boolean).join(" ")}
+                              </div>
+                            )}
+                          </div>
+                          <Button
+                            variant={pridano ? "secondary" : "outline"}
+                            className="h-8 shrink-0 gap-1 px-2 text-xs"
+                            disabled={pridano}
+                            onClick={() => pridatDoKalendare(u, idx, detail)}
+                          >
+                            {pridano ? <Check className="size-3.5" /> : <CalendarPlus className="size-3.5 text-brand" />}
+                            {pridano ? "V kalendáři" : "Kalendář"}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Přepis */}
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-medium text-muted-foreground">Přepis hovoru</span>
+                <p className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm leading-relaxed">
+                  {detail.transcript || "(bez rozpoznané řeči)"}
+                </p>
+              </div>
+
+              {/* Akce: Přehrát, Sdílet, Cloud, Přepis v telefonu */}
               <div className="flex flex-wrap gap-2">
-                <Button variant="brand" className="h-10 gap-1.5" onClick={() => void togglePlay(detail.id)}>
-                  {playingId === detail.id ? <Square className="size-4" /> : <Play className="size-4" />}
-                  {playingId === detail.id ? "Zastavit" : "Přehrát nahrávku"}
+                <Button variant="brand" className="h-10 gap-1.5 text-xs" onClick={() => void togglePlay(detail.id)}>
+                  {playingId === detail.id ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
+                  {playingId === detail.id ? "Zastavit" : "Přehrát"}
+                </Button>
+                <Button variant="outline" className="h-10 gap-1.5 text-xs" onClick={() => void sdilejHovor(detail)}>
+                  <Share2 className="size-3.5" /> Sdílet (.wav + text)
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-10 gap-1.5"
+                  className="h-10 gap-1.5 text-xs"
+                  disabled={cloudPrace}
+                  onClick={() => void nahratDoCloudu(detail)}
+                >
+                  <CloudUpload className="size-3.5" />
+                  {cloudPrace ? "Nahrávám…" : detail.audioUrl ? "V cloudu (znovu)" : "Do cloudu (PC)"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="h-10 gap-1.5 text-xs"
                   onClick={() => {
                     void prepisHovorZnovu(detail.id);
-                    setDetail(null);
+                    setDetailId(null);
                   }}
                 >
-                  <RefreshCw className="size-4" /> Přepsat znovu
+                  <RefreshCw className="size-3.5" /> Přepsat v telefonu
                 </Button>
               </div>
+              {detail.audioUrl ? (
+                <p className="truncate text-[11px] text-muted-foreground">Cloud audio uloženo (v tabulce pro PC).</p>
+              ) : null}
             </div>
           )}
         </DialogContent>
