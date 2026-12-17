@@ -66,7 +66,7 @@ shadcn/ui · lucide-react · Vitest · Capacitor 8.
   `scripts/android-assets.mjs` (ikony, splash, logo v appce), `scripts/release.mjs`,
   `scripts/sign-apk.mjs` (verze z mpL - sama si najde `JAVA_HOME`)
 - `src/lib/native.ts`, `src/lib/live-update.ts` (+ test), `src/lib/theme.ts`,
-  `src/lib/utils.ts`, záchranný skript OTA v `layout.tsx`
+  `src/lib/utils.ts`
 - UI: `button`, `card`, `badge`, `input`, `switch-pill`; tokeny `globals.css`
   (zinc, bezpečné zóny, 44px zásah pro prst, `animate-in-up`), tmavý i světlý režim
 - předčítání registrované přes `registerPlugin` (mpL, `lib/speech.ts`)

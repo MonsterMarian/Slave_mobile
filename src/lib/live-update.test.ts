@@ -37,8 +37,7 @@ describe("adresy aktualizací", () => {
 
   it("plná adresa balíku zůstane, relativní se skládá vůči raw, ne vůči API", () => {
     const plna = "https://raw.githubusercontent.com/MonsterMarian/Slave_mobile/main/ota/bundle-2026.11.03.10.00.json";
-    expect(resolveBundleUrl(plna, DEFAULT_UPDATE_URL)).toBe(plna);
-    expect(resolveBundleUrl("bundle-2026.11.03.10.00.json", DEFAULT_UPDATE_URL)).toBe(plna);
-    expect(resolveBundleUrl("b.json", "https://example.com/ota/latest.json")).toBe("https://example.com/ota/b.json");
+    expect(resolveBundleUrl(plna)).toBe(plna);
+    expect(resolveBundleUrl("bundle-2026.11.03.10.00.json")).toBe(plna);
   });
 });

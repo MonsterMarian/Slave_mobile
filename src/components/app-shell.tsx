@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays, Globe, Send, Settings, Sheet } from "lucide-react";
+import { CalendarDays, Globe, Phone, Send, Settings, Sheet } from "lucide-react";
+import { HovoryView } from "@/components/hovory-view";
 import { KalendarView } from "@/components/kalendar-view";
 import { PrikazyView } from "@/components/prikazy-view";
 import { TabyView } from "@/components/taby-view";
 import { Button } from "@/components/ui/button";
 import { SettingsView } from "@/components/settings-view";
 import { TabulkyView } from "@/components/tabulky-view";
+import { nactiHovory, odebirejHovory, synchronizujTabulkuHovoru } from "@/lib/hovory";
 import { markBootSucceeded, startAutoUpdate } from "@/lib/live-update";
 import { hideSplash, isNative, registerBackButton, syncStatusBar, zavriDialog } from "@/lib/native";
 import { spustSync } from "@/lib/sync";
@@ -15,12 +17,13 @@ import { cn } from "@/lib/utils";
 
 // shortcut: spojení s PC je v UI vypnuté (2026-11-03) - Rozhovor a Přehled (chat-view, overview-view,
 // slave-provider) vrátit do NAV, až uživatel řekne.
-type Tab = "kalendar" | "tabulky" | "taby" | "prikaz" | "nastaveni";
+type Tab = "kalendar" | "tabulky" | "hovory" | "taby" | "prikaz" | "nastaveni";
 
 // Nastavení není v liště - otevírá se ozubeným kolem vpravo nahoře.
 const NAV: { id: Tab; label: string; icon: typeof Settings }[] = [
   { id: "kalendar", label: "Kalendář", icon: CalendarDays },
   { id: "tabulky", label: "Tabulky", icon: Sheet },
+  { id: "hovory", label: "Hovory", icon: Phone },
   { id: "taby", label: "Taby", icon: Globe },
   { id: "prikaz", label: "Příkaz", icon: Send },
 ];
@@ -42,9 +45,21 @@ function useNativeShell(onBack: () => boolean) {
     markBootSucceeded();
     const stopSync = spustSync();
     const stopUpdates = startAutoUpdate();
+    let stopHovory = () => {};
+    if (isNative()) {
+      void nactiHovory().then((list) => {
+        if (list.length > 0) synchronizujTabulkuHovoru(list);
+      });
+      void odebirejHovory((list) => {
+        synchronizujTabulkuHovoru(list);
+      }).then((fn) => {
+        stopHovory = fn;
+      });
+    }
     return () => {
       stopSync();
       stopUpdates();
+      stopHovory();
     };
   }, []);
 
@@ -108,6 +123,13 @@ export function AppShell() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === "kalendar" ? (
               <KalendarView />
+            ) : tab === "hovory" ? (
+              <HovoryView
+                otevriTabulku={(id) => {
+                  setTabulka(id);
+                  setTab("tabulky");
+                }}
+              />
             ) : tab === "taby" ? (
               <TabyView doNastaveni={doNastaveni} />
             ) : tab === "prikaz" ? (

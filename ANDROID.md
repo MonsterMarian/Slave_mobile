@@ -126,7 +126,7 @@ token opisoval znovu.
 ## Živé aktualizace (OTA) z GitHubu
 
 Mechanismus je stejný jako v MicroWins a mpL (`src/lib/live-update.ts`,
-záchranný skript v `src/app/layout.tsx`, `scripts/release.mjs`). Repo
+`scripts/release.mjs`). Repo
 <https://github.com/MonsterMarian/Slave_mobile> je veřejné, takže appka čte
 manifest bez přihlášení:
 

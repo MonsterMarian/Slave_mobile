@@ -1,0 +1,366 @@
+package cz.slave.mobil.calls;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
+
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Capacitor plugin pro správu automatického nahrávání hovorů z Vodafone SIM,
+ * přehrávání nahraných WAV souborů a spouštění automatického přepisu.
+ */
+@CapacitorPlugin(
+        name = "CallRecorder",
+        permissions = {
+                @Permission(strings = { Manifest.permission.RECORD_AUDIO }, alias = "audio"),
+                @Permission(strings = { Manifest.permission.READ_PHONE_STATE }, alias = "phoneState"),
+                @Permission(strings = { Manifest.permission.READ_PHONE_NUMBERS }, alias = "phoneNumbers"),
+                @Permission(strings = { Manifest.permission.READ_CALL_LOG }, alias = "callLog"),
+                @Permission(strings = { Manifest.permission.READ_CONTACTS }, alias = "contacts"),
+                @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications")
+        }
+)
+public class CallRecorderPlugin extends Plugin {
+    private static final String TAG = "CallRecorderPlugin";
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final CallStorage.Listener storageListener = this::emitCallsUpdated;
+
+    private MediaPlayer mediaPlayer;
+    private String playingId = null;
+    private WavAudioRecorder testRecorder;
+
+    @Override
+    public void load() {
+        CallStorage.addListener(storageListener);
+        Context ctx = getContext();
+        if (CallStorage.isMonitoringEnabled(ctx) && hasCorePermissions(ctx) && !CallMonitorService.isRunning()) {
+            CallMonitorService.start(ctx);
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        CallStorage.removeListener(storageListener);
+        stopPlayerInternal(false);
+        if (testRecorder != null && testRecorder.isRecording()) {
+            testRecorder.stop();
+        }
+        super.handleOnDestroy();
+    }
+
+    private boolean hasPerm(Context ctx, String perm) {
+        return ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasCorePermissions(Context ctx) {
+        return hasPerm(ctx, Manifest.permission.RECORD_AUDIO)
+                && hasPerm(ctx, Manifest.permission.READ_PHONE_STATE);
+    }
+
+    @PluginMethod
+    public void getStatus(PluginCall call) {
+        Context ctx = getContext();
+        JSObject perms = new JSObject();
+        perms.put("audio", hasPerm(ctx, Manifest.permission.RECORD_AUDIO));
+        perms.put("phoneState", hasPerm(ctx, Manifest.permission.READ_PHONE_STATE));
+        perms.put("callLog", hasPerm(ctx, Manifest.permission.READ_CALL_LOG));
+        perms.put("contacts", hasPerm(ctx, Manifest.permission.READ_CONTACTS));
+        boolean notifGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || hasPerm(ctx, Manifest.permission.POST_NOTIFICATIONS);
+        perms.put("notifications", notifGranted);
+
+        VodafoneSimHelper.SimInfo sim = VodafoneSimHelper.findVodafoneSim(ctx);
+        JSObject simObj = null;
+        if (sim != null) {
+            simObj = new JSObject();
+            simObj.put("subId", sim.subId);
+            simObj.put("slotIndex", sim.slotIndex);
+            simObj.put("carrierName", sim.carrierName);
+            simObj.put("displayName", sim.displayName);
+            simObj.put("number", sim.number);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("enabled", CallStorage.isMonitoringEnabled(ctx));
+        ret.put("monitoring", CallMonitorService.isRunning());
+        ret.put("recording", CallMonitorService.isCurrentlyRecording() || (testRecorder != null && testRecorder.isRecording()));
+        ret.put("includeIncoming", CallStorage.isIncludeIncoming(ctx));
+        ret.put("accessibilityEnabled", CallAccessibilityService.isEnabled(ctx));
+        ret.put("permissions", perms);
+        ret.put("vodafoneSim", simObj);
+        ret.put("playingId", playingId);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestAllPermissions(PluginCall call) {
+        String[] aliases = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? new String[] { "audio", "phoneState", "phoneNumbers", "callLog", "contacts", "notifications" }
+                : new String[] { "audio", "phoneState", "phoneNumbers", "callLog", "contacts" };
+        requestPermissionForAliases(aliases, call, "onAllPermissionsResult");
+    }
+
+    @PermissionCallback
+    private void onAllPermissionsResult(PluginCall call) {
+        Context ctx = getContext();
+        if (CallStorage.isMonitoringEnabled(ctx) && hasCorePermissions(ctx)) {
+            CallMonitorService.start(ctx);
+        }
+        getStatus(call);
+    }
+
+    @PluginMethod
+    public void openAccessibilitySettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Throwable t) {
+            call.reject("Nelze otevřít nastavení Usnadnění: " + t.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void setMonitoring(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        Context ctx = getContext();
+        CallStorage.setMonitoringEnabled(ctx, enabled);
+        if (enabled) {
+            CallMonitorService.start(ctx);
+        } else {
+            CallMonitorService.stop(ctx);
+        }
+        getStatus(call);
+    }
+
+    @PluginMethod
+    public void setIncludeIncoming(PluginCall call) {
+        boolean include = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        CallStorage.setIncludeIncoming(getContext(), include);
+        getStatus(call);
+    }
+
+    @PluginMethod
+    public void listCalls(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("calls", buildCallsArray(getContext()));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void playCall(PluginCall call) {
+        String id = call.getString("id", "");
+        if (id == null || id.isEmpty()) {
+            call.reject("Chybí id hovoru");
+            return;
+        }
+        if (id.equals(playingId) && mediaPlayer != null && mediaPlayer.isPlaying()) {
+            stopPlayerInternal(true);
+            JSObject ret = new JSObject();
+            ret.put("playingId", JSONObject.NULL);
+            call.resolve(ret);
+            return;
+        }
+
+        JSONObject entry = CallStorage.findById(getContext(), id);
+        if (entry == null) {
+            call.reject("Hovor nenalezen");
+            return;
+        }
+        String path = entry.optString("audioPath", "");
+        File f = new File(path);
+        if (!f.exists()) {
+            call.reject("Soubor nahrávky neexistuje");
+            return;
+        }
+
+        stopPlayerInternal(false);
+        try {
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build());
+            mp.setDataSource(path);
+            mp.setOnCompletionListener(player -> stopPlayerInternal(true));
+            mp.setOnErrorListener((player, what, extra) -> {
+                stopPlayerInternal(true);
+                return true;
+            });
+            mp.prepare();
+            mp.start();
+            mediaPlayer = mp;
+            playingId = id;
+            emitPlaybackState(id, true);
+
+            JSObject ret = new JSObject();
+            ret.put("playingId", id);
+            ret.put("durationMs", mp.getDuration());
+            call.resolve(ret);
+        } catch (Exception e) {
+            Log.e(TAG, "Playback failed", e);
+            stopPlayerInternal(true);
+            call.reject("Přehrávání selhalo: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void stopPlayback(PluginCall call) {
+        stopPlayerInternal(true);
+        JSObject ret = new JSObject();
+        ret.put("playingId", JSONObject.NULL);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void transcribeCall(PluginCall call) {
+        String id = call.getString("id", "");
+        if (id == null || id.isEmpty()) {
+            call.reject("Chybí id hovoru");
+            return;
+        }
+        CallTranscriber.enqueue(getContext(), id);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void deleteCall(PluginCall call) {
+        String id = call.getString("id", "");
+        if (id != null && id.equals(playingId)) {
+            stopPlayerInternal(true);
+        }
+        boolean deleted = CallStorage.delete(getContext(), id);
+        JSObject ret = new JSObject();
+        ret.put("deleted", deleted);
+        call.resolve(ret);
+    }
+
+    /**
+     * Krátká zkušební nahrávka (výchozí 4 s) přes mikrofon pro ověření celého řetězce:
+     * záznam WAV -> uložení do tabulky -> přehrání -> automatický český přepis.
+     */
+    @PluginMethod
+    public void testRecord(PluginCall call) {
+        Context ctx = getContext();
+        if (!hasPerm(ctx, Manifest.permission.RECORD_AUDIO)) {
+            call.reject("Chybí oprávnění pro mikrofon");
+            return;
+        }
+        if (testRecorder != null && testRecorder.isRecording()) {
+            call.reject("Zkušební nahrávání už běží");
+            return;
+        }
+        int durationSec = Math.max(2, Math.min(15, call.getInt("durationSec", 4)));
+        long now = System.currentTimeMillis();
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(now));
+        File outFile = new File(CallStorage.getRecordingsDir(ctx), "test_" + stamp + ".wav");
+
+        WavAudioRecorder rec = new WavAudioRecorder();
+        if (!rec.start(outFile)) {
+            call.reject("Nepodařilo se spustit nahrávání");
+            return;
+        }
+        testRecorder = rec;
+
+        mainHandler.postDelayed(() -> {
+            WavAudioRecorder.Result res = rec.stop();
+            testRecorder = null;
+            if (res == null) return;
+            String id = "call_" + now;
+            try {
+                VodafoneSimHelper.SimInfo sim = VodafoneSimHelper.findVodafoneSim(ctx);
+                JSONObject obj = new JSONObject();
+                obj.put("id", id);
+                obj.put("timestamp", now);
+                obj.put("number", "Test nahrávky");
+                obj.put("contactName", "Zkušební záznam");
+                obj.put("durationSec", Math.max(1, res.durationSec));
+                obj.put("direction", "test");
+                obj.put("simName", sim != null ? sim.carrierName : "Vodafone CZ");
+                obj.put("audioPath", res.file.getAbsolutePath());
+                obj.put("fileName", res.file.getName());
+                obj.put("fileSize", res.fileSize);
+                obj.put("audioSource", res.audioSource);
+                obj.put("transcript", "");
+                obj.put("transcriptStatus", "pending");
+                obj.put("transcriptError", "");
+                CallStorage.upsert(ctx, obj);
+                CallTranscriber.enqueue(ctx, id);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed saving test recording", e);
+            }
+        }, durationSec * 1000L);
+
+        JSObject ret = new JSObject();
+        ret.put("started", true);
+        ret.put("durationSec", durationSec);
+        call.resolve(ret);
+    }
+
+    private void stopPlayerInternal(boolean emit) {
+        if (mediaPlayer != null) {
+            try {
+                if (mediaPlayer.isPlaying()) mediaPlayer.stop();
+            } catch (Throwable ignored) {}
+            try {
+                mediaPlayer.release();
+            } catch (Throwable ignored) {}
+            mediaPlayer = null;
+        }
+        String prev = playingId;
+        playingId = null;
+        if (emit && prev != null) {
+            emitPlaybackState(null, false);
+        }
+    }
+
+    private void emitPlaybackState(String id, boolean playing) {
+        JSObject data = new JSObject();
+        data.put("playingId", id == null ? JSONObject.NULL : id);
+        data.put("playing", playing);
+        notifyListeners("playbackState", data);
+    }
+
+    private void emitCallsUpdated() {
+        JSObject data = new JSObject();
+        data.put("calls", buildCallsArray(getContext()));
+        notifyListeners("callsUpdated", data);
+    }
+
+    private static JSArray buildCallsArray(Context ctx) {
+        List<JSONObject> list = CallStorage.loadAll(ctx);
+        JSArray arr = new JSArray();
+        for (JSONObject item : list) {
+            arr.put(item);
+        }
+        return arr;
+    }
+}
