@@ -69,6 +69,13 @@ export interface StavHovoru {
   playingId: string | null;
 }
 
+export interface StavPrehravani {
+  playingId: string | null;
+  playing: boolean;
+  positionMs: number;
+  durationMs: number;
+}
+
 interface CallRecorderPluginApi {
   getStatus(): Promise<StavHovoru>;
   requestAllPermissions(): Promise<StavHovoru>;
@@ -78,8 +85,9 @@ interface CallRecorderPluginApi {
   setAutoSpeakerphone(opts: { enabled: boolean }): Promise<StavHovoru>;
   setAudioSourceMode(opts: { mode: string }): Promise<StavHovoru>;
   listCalls(): Promise<{ calls: HovorZaznam[] }>;
-  playCall(opts: { id: string }): Promise<{ playingId: string | null; durationMs?: number }>;
-  stopPlayback(): Promise<{ playingId: string | null }>;
+  playCall(opts: { id: string }): Promise<StavPrehravani>;
+  seekTo(opts: { positionMs: number }): Promise<StavPrehravani | void>;
+  stopPlayback(): Promise<StavPrehravani>;
   transcribeCall(opts: { id: string }): Promise<void>;
   deleteCall(opts: { id: string }): Promise<{ deleted: boolean }>;
   updateCallMeta(opts: {
@@ -102,7 +110,7 @@ interface CallRecorderPluginApi {
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: "playbackState",
-    listenerFunc: (data: { playingId: string | null; playing: boolean }) => void,
+    listenerFunc: (data: StavPrehravani) => void,
   ): Promise<PluginListenerHandle>;
 }
 
@@ -431,10 +439,20 @@ export async function nactiHovory(): Promise<HovorZaznam[]> {
   return Array.isArray(calls) ? calls : [];
 }
 
-export async function prehrajHovor(id: string): Promise<string | null> {
-  if (!isNative()) return null;
+export async function prehrajHovor(id: string): Promise<StavPrehravani> {
+  if (!isNative()) return { playingId: null, playing: false, positionMs: 0, durationMs: 0 };
   const res = await CallRecorder.playCall({ id });
-  return res.playingId ?? null;
+  return {
+    playingId: res.playingId ?? null,
+    playing: Boolean(res.playing),
+    positionMs: res.positionMs ?? 0,
+    durationMs: res.durationMs ?? 0,
+  };
+}
+
+export async function posunPrehravani(positionMs: number): Promise<void> {
+  if (!isNative()) return;
+  await CallRecorder.seekTo({ positionMs: Math.max(0, Math.round(positionMs)) });
 }
 
 export async function zastavPrehravani(): Promise<void> {
@@ -483,13 +501,22 @@ export async function spustTestNahravky(durationSec = 4): Promise<void> {
 
 export async function odebirejHovory(
   onCalls: (calls: HovorZaznam[]) => void,
-  onPlayback?: (playingId: string | null) => void,
+  onPlayback?: (stav: StavPrehravani) => void,
 ): Promise<() => void> {
   if (!isNative()) return () => {};
   const handles: PluginListenerHandle[] = [];
   handles.push(await CallRecorder.addListener("callsUpdated", ({ calls }) => onCalls(Array.isArray(calls) ? calls : [])));
   if (onPlayback) {
-    handles.push(await CallRecorder.addListener("playbackState", ({ playingId }) => onPlayback(playingId ?? null)));
+    handles.push(
+      await CallRecorder.addListener("playbackState", (data) =>
+        onPlayback({
+          playingId: data.playingId ?? null,
+          playing: Boolean(data.playing),
+          positionMs: data.positionMs ?? 0,
+          durationMs: data.durationMs ?? 0,
+        }),
+      ),
+    );
   }
   return () => {
     for (const h of handles) void h.remove();

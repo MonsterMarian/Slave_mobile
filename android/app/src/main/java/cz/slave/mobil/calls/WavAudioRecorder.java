@@ -154,17 +154,16 @@ public final class WavAudioRecorder {
             list.add(new int[] { MediaRecorder.AudioSource.VOICE_CALL });
         } else if ("MIC".equals(m)) {
             list.add(new int[] { MediaRecorder.AudioSource.MIC });
-        } else if ("VOICE_RECOGNITION".equals(m)) {
-            list.add(new int[] { MediaRecorder.AudioSource.VOICE_RECOGNITION });
         } else if ("UNPROCESSED".equals(m) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             list.add(new int[] { MediaRecorder.AudioSource.UNPROCESSED });
+        } else if ("VOICE_COMMUNICATION".equals(m)) {
+            list.add(new int[] { MediaRecorder.AudioSource.VOICE_COMMUNICATION });
         }
-        // Výchozí pořadí bez AEC: UNPROCESSED -> MIC -> VOICE_RECOGNITION
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            list.add(new int[] { MediaRecorder.AudioSource.UNPROCESSED });
-        }
-        list.add(new int[] { MediaRecorder.AudioSource.MIC });
+        // Android 10–15: VOICE_RECOGNITION je jediný zdroj, který AudioFlinger při aktivním hovoru
+        // s AccessibilityService neztlumí na samé nuly. V kombinaci s auto-reproduktorem a AGC zachytí obě strany.
         list.add(new int[] { MediaRecorder.AudioSource.VOICE_RECOGNITION });
+        list.add(new int[] { MediaRecorder.AudioSource.VOICE_COMMUNICATION });
+        list.add(new int[] { MediaRecorder.AudioSource.MIC });
         return list;
     }
 

@@ -7,17 +7,20 @@ import {
   Check,
   CloudUpload,
   Mic,
+  Pause,
   PhoneOutgoing,
   Play,
   RefreshCw,
+  RotateCcw,
+  RotateCw,
   Search,
   Share2,
   Sheet,
   ShieldCheck,
   Sparkles,
-  Square,
   Trash2,
   UserPlus,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +52,7 @@ import {
   nastavZdrojZvuku,
   odebirejHovory,
   otevriUsnadneni,
+  posunPrehravani,
   pozadejOpravneniHovoru,
   prehrajHovor,
   prepisHovorZnovu,
@@ -65,6 +69,7 @@ import {
   type HovorZaznam,
   type ObdobiFiltr,
   type StavHovoru,
+  type StavPrehravani,
   type VysledekHovoru,
 } from "@/lib/hovory";
 import { isNative } from "@/lib/native";
@@ -77,6 +82,78 @@ const OBDOBI: { id: ObdobiFiltr; label: string }[] = [
   { id: "30dni", label: "30 dní" },
 ];
 
+const PRAZDNE_PREHR: StavPrehravani = { playingId: null, playing: false, positionMs: 0, durationMs: 0 };
+
+function PrehravacBar({
+  hovor,
+  prehr,
+  onToggle,
+  onSeek,
+  onStop,
+}: {
+  hovor: HovorZaznam;
+  prehr: StavPrehravani;
+  onToggle: () => void;
+  onSeek: (ms: number) => void;
+  onStop: () => void;
+}) {
+  const trvaniMs = Math.max(1000, prehr.durationMs || hovor.durationSec * 1000);
+  const poziceMs = Math.min(trvaniMs, Math.max(0, prehr.positionMs));
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-brand/30 bg-card p-3 shadow-sm">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs font-semibold">
+            {hovor.contactName || hovor.number || "Nahrávka hovoru"}
+          </div>
+          <div className="tabular text-[11px] text-muted-foreground">
+            {formatujDelku(Math.floor(poziceMs / 1000))} / {formatujDelku(Math.round(trvaniMs / 1000))}
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            className="h-9 px-2 text-xs"
+            aria-label="Zpět o 10 sekund"
+            onClick={() => onSeek(Math.max(0, poziceMs - 10_000))}
+          >
+            <RotateCcw className="size-3.5" /> 10s
+          </Button>
+          <Button
+            variant="brand"
+            className="size-9 rounded-full p-0"
+            aria-label={prehr.playing ? "Pozastavit" : "Přehrát"}
+            onClick={onToggle}
+          >
+            {prehr.playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-9 px-2 text-xs"
+            aria-label="Dopředu o 10 sekund"
+            onClick={() => onSeek(Math.min(trvaniMs, poziceMs + 10_000))}
+          >
+            10s <RotateCw className="size-3.5" />
+          </Button>
+          <Button variant="ghost" className="size-9 p-0" aria-label="Zavřít přehrávač" onClick={onStop}>
+            <X className="size-4" />
+          </Button>
+        </div>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={trvaniMs}
+        step={250}
+        value={poziceMs}
+        aria-label="Časová osa nahrávky"
+        onChange={(e) => onSeek(Number(e.target.value))}
+        className="h-6 w-full cursor-pointer accent-brand"
+      />
+    </div>
+  );
+}
+
 export function HovoryView({
   otevriTabulku,
   doNastaveni,
@@ -86,7 +163,7 @@ export function HovoryView({
 }) {
   const [stav, setStav] = React.useState<StavHovoru | null>(null);
   const [hovory, setHovory] = React.useState<HovorZaznam[]>([]);
-  const [playingId, setPlayingId] = React.useState<string | null>(null);
+  const [prehr, setPrehr] = React.useState<StavPrehravani>(PRAZDNE_PREHR);
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [smazat, setSmazat] = React.useState<HovorZaznam | null>(null);
   const [testBezi, setTestBezi] = React.useState(false);
@@ -194,7 +271,7 @@ export function HovoryView({
     try {
       const [s, list] = await Promise.all([nactiStavHovoru(), nactiHovory()]);
       setStav(s);
-      setPlayingId(s.playingId);
+      if (!s.playingId) setPrehr(PRAZDNE_PREHR);
       zpracujNoveHovory(list);
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
@@ -206,7 +283,7 @@ export function HovoryView({
     let cleanup = () => {};
     void odebirejHovory(
       (list) => zpracujNoveHovory(list),
-      (pid) => setPlayingId(pid),
+      (p) => setPrehr(p),
     ).then((fn) => {
       cleanup = fn;
     });
@@ -236,11 +313,23 @@ export function HovoryView({
     setChyba("");
     try {
       const next = await prehrajHovor(id);
-      setPlayingId(next);
+      setPrehr(next);
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
     }
   };
+
+  const posunNa = (ms: number) => {
+    setPrehr((prev) => ({ ...prev, positionMs: ms }));
+    void posunPrehravani(ms);
+  };
+
+  const zastav = () => {
+    setPrehr(PRAZDNE_PREHR);
+    void zastavPrehravani();
+  };
+
+  const aktivniHovor = prehr.playingId ? hovory.find((h) => h.id === prehr.playingId) ?? null : null;
 
   const spustitTest = async () => {
     setChyba("");
@@ -381,8 +470,8 @@ export function HovoryView({
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <span className="text-xs text-muted-foreground">Zdroj:</span>
               {[
-                { id: "auto", label: "Auto (bez AEC)" },
-                { id: "UNPROCESSED", label: "Unprocessed" },
+                { id: "auto", label: "Auto (Voice Rec)" },
+                { id: "VOICE_COMMUNICATION", label: "Voice Comm" },
                 { id: "MIC", label: "Mikrofon" },
                 { id: "VOICE_CALL", label: "Linka" },
               ].map((src) => (
@@ -503,6 +592,16 @@ export function HovoryView({
       {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
       {info ? <p className="text-sm text-brand">{info}</p> : null}
 
+      {aktivniHovor && !detail ? (
+        <PrehravacBar
+          hovor={aktivniHovor}
+          prehr={prehr}
+          onToggle={() => void togglePlay(aktivniHovor.id)}
+          onSeek={posunNa}
+          onStop={zastav}
+        />
+      ) : null}
+
       <div className="overflow-hidden rounded-xl border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
@@ -529,17 +628,17 @@ export function HovoryView({
                 </tr>
               ) : (
                 zobrazene.map((h) => {
-                  const hraje = playingId === h.id;
+                  const hraje = prehr.playingId === h.id && prehr.playing;
                   return (
                     <tr key={h.id} className="border-b last:border-b-0">
                       <td className="px-2 py-2 text-center align-top">
                         <Button
                           variant={hraje ? "brand" : "secondary"}
                           className="size-9 rounded-full p-0"
-                          aria-label={hraje ? "Zastavit přehrávání" : "Přehrát hovor"}
+                          aria-label={hraje ? "Pozastavit přehrávání" : "Přehrát hovor"}
                           onClick={() => void togglePlay(h.id)}
                         >
-                          {hraje ? <Square className="size-3.5 fill-current" /> : <Play className="size-4 fill-current" />}
+                          {hraje ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
                         </Button>
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2 align-top text-xs text-muted-foreground">
@@ -799,11 +898,25 @@ export function HovoryView({
                 </div>
               </div>
 
+              {prehr.playingId === detail.id ? (
+                <PrehravacBar
+                  hovor={detail}
+                  prehr={prehr}
+                  onToggle={() => void togglePlay(detail.id)}
+                  onSeek={posunNa}
+                  onStop={zastav}
+                />
+              ) : null}
+
               {/* Akce: Přehrát, Sdílet, Cloud, Přepis v telefonu */}
               <div className="flex flex-wrap gap-2">
                 <Button variant="brand" className="h-10 gap-1.5 text-xs" onClick={() => void togglePlay(detail.id)}>
-                  {playingId === detail.id ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
-                  {playingId === detail.id ? "Zastavit" : "Přehrát"}
+                  {prehr.playingId === detail.id && prehr.playing ? (
+                    <Pause className="size-3.5" />
+                  ) : (
+                    <Play className="size-3.5" />
+                  )}
+                  {prehr.playingId === detail.id && prehr.playing ? "Pozastavit" : "Přehrát"}
                 </Button>
                 <Button variant="outline" className="h-10 gap-1.5 text-xs" onClick={() => void sdilejHovor(detail)}>
                   <Share2 className="size-3.5" /> Sdílet (.wav + text)

@@ -58,6 +58,21 @@ public class CallRecorderPlugin extends Plugin {
     private MediaPlayer mediaPlayer;
     private String playingId = null;
     private WavAudioRecorder testRecorder;
+    private final Runnable progressTicker = new Runnable() {
+        @Override
+        public void run() {
+            MediaPlayer mp = mediaPlayer;
+            if (mp != null && playingId != null) {
+                try {
+                    boolean playing = mp.isPlaying();
+                    emitPlaybackState(playingId, playing, mp.getCurrentPosition(), mp.getDuration());
+                    if (playing) {
+                        mainHandler.postDelayed(this, 250L);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+    };
 
     @Override
     public void load() {
@@ -201,12 +216,31 @@ public class CallRecorderPlugin extends Plugin {
             call.reject("Chybí id hovoru");
             return;
         }
-        if (id.equals(playingId) && mediaPlayer != null && mediaPlayer.isPlaying()) {
-            stopPlayerInternal(true);
-            JSObject ret = new JSObject();
-            ret.put("playingId", JSONObject.NULL);
-            call.resolve(ret);
-            return;
+        // Přepnutí play/pause na stejném hovoru bez ztráty pozice na timeline
+        if (id.equals(playingId) && mediaPlayer != null) {
+            try {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.pause();
+                    mainHandler.removeCallbacks(progressTicker);
+                } else {
+                    mediaPlayer.start();
+                    mainHandler.removeCallbacks(progressTicker);
+                    mainHandler.post(progressTicker);
+                }
+                boolean isPlaying = mediaPlayer.isPlaying();
+                int pos = mediaPlayer.getCurrentPosition();
+                int dur = mediaPlayer.getDuration();
+                emitPlaybackState(id, isPlaying, pos, dur);
+                JSObject ret = new JSObject();
+                ret.put("playingId", id);
+                ret.put("playing", isPlaying);
+                ret.put("positionMs", pos);
+                ret.put("durationMs", dur);
+                call.resolve(ret);
+                return;
+            } catch (Throwable ignored) {
+                stopPlayerInternal(false);
+            }
         }
 
         JSONObject entry = CallStorage.findById(getContext(), id);
@@ -229,7 +263,13 @@ public class CallRecorderPlugin extends Plugin {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .build());
             mp.setDataSource(path);
-            mp.setOnCompletionListener(player -> stopPlayerInternal(true));
+            mp.setOnCompletionListener(player -> {
+                mainHandler.removeCallbacks(progressTicker);
+                int dur = 0;
+                try { dur = player.getDuration(); } catch (Throwable ignored) {}
+                emitPlaybackState(playingId, false, 0, dur);
+                try { player.seekTo(0); } catch (Throwable ignored) {}
+            });
             mp.setOnErrorListener((player, what, extra) -> {
                 stopPlayerInternal(true);
                 return true;
@@ -238,11 +278,16 @@ public class CallRecorderPlugin extends Plugin {
             mp.start();
             mediaPlayer = mp;
             playingId = id;
-            emitPlaybackState(id, true);
+            int dur = mp.getDuration();
+            emitPlaybackState(id, true, 0, dur);
+            mainHandler.removeCallbacks(progressTicker);
+            mainHandler.postDelayed(progressTicker, 250L);
 
             JSObject ret = new JSObject();
             ret.put("playingId", id);
-            ret.put("durationMs", mp.getDuration());
+            ret.put("playing", true);
+            ret.put("positionMs", 0);
+            ret.put("durationMs", dur);
             call.resolve(ret);
         } catch (Exception e) {
             Log.e(TAG, "Playback failed", e);
@@ -252,10 +297,37 @@ public class CallRecorderPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void seekTo(PluginCall call) {
+        int positionMs = Math.max(0, call.getInt("positionMs", 0));
+        MediaPlayer mp = mediaPlayer;
+        if (mp == null || playingId == null) {
+            call.resolve();
+            return;
+        }
+        try {
+            int dur = mp.getDuration();
+            int clamped = Math.min(dur, positionMs);
+            mp.seekTo(clamped);
+            emitPlaybackState(playingId, mp.isPlaying(), clamped, dur);
+            JSObject ret = new JSObject();
+            ret.put("playingId", playingId);
+            ret.put("playing", mp.isPlaying());
+            ret.put("positionMs", clamped);
+            ret.put("durationMs", dur);
+            call.resolve(ret);
+        } catch (Throwable t) {
+            call.reject("Přetočení selhalo: " + t.getMessage());
+        }
+    }
+
+    @PluginMethod
     public void stopPlayback(PluginCall call) {
         stopPlayerInternal(true);
         JSObject ret = new JSObject();
         ret.put("playingId", JSONObject.NULL);
+        ret.put("playing", false);
+        ret.put("positionMs", 0);
+        ret.put("durationMs", 0);
         call.resolve(ret);
     }
 
@@ -454,6 +526,7 @@ public class CallRecorderPlugin extends Plugin {
     }
 
     private void stopPlayerInternal(boolean emit) {
+        mainHandler.removeCallbacks(progressTicker);
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) mediaPlayer.stop();
@@ -466,14 +539,16 @@ public class CallRecorderPlugin extends Plugin {
         String prev = playingId;
         playingId = null;
         if (emit && prev != null) {
-            emitPlaybackState(null, false);
+            emitPlaybackState(null, false, 0, 0);
         }
     }
 
-    private void emitPlaybackState(String id, boolean playing) {
+    private void emitPlaybackState(String id, boolean playing, int positionMs, int durationMs) {
         JSObject data = new JSObject();
         data.put("playingId", id == null ? JSONObject.NULL : id);
         data.put("playing", playing);
+        data.put("positionMs", Math.max(0, positionMs));
+        data.put("durationMs", Math.max(0, durationMs));
         notifyListeners("playbackState", data);
     }
 
