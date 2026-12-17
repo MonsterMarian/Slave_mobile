@@ -11,6 +11,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -62,6 +64,9 @@ public class CallMonitorService extends Service {
     private boolean sawRinging = false;
     private long callStartedAtMs = 0L;
     private String currentDirection = "outgoing";
+    private int savedVoiceVolume = -1;
+    private boolean speakerForced = false;
+    private final Runnable enableSpeakerTask = this::enableSpeakerphoneNow;
 
     public static boolean isRunning() {
         return running;
@@ -274,13 +279,70 @@ public class CallMonitorService extends Service {
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(callStartedAtMs));
         File outFile = new File(CallStorage.getRecordingsDir(this), "call_" + stamp + ".wav");
         startForegroundCompat(true);
-        boolean started = recorder.start(outFile);
+        boolean started = recorder.start(outFile, CallStorage.getAudioSourceMode(this));
         if (!started) {
             startForegroundCompat(false);
+            return;
+        }
+        if (CallStorage.isAutoSpeakerphone(this)) {
+            // Zapneme hlasitý odposlech po ustálení audio routingu hovoru a znovu ověříme po zvednutí
+            mainHandler.removeCallbacks(enableSpeakerTask);
+            mainHandler.postDelayed(enableSpeakerTask, 1200L);
+            mainHandler.postDelayed(enableSpeakerTask, 3500L);
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private void enableSpeakerphoneNow() {
+        if (!recorder.isRecording() || !CallStorage.isAutoSpeakerphone(this)) return;
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (!speakerForced) {
+                savedVoiceVolume = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                for (AudioDeviceInfo dev : am.getAvailableCommunicationDevices()) {
+                    if (dev.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                        am.setCommunicationDevice(dev);
+                        break;
+                    }
+                }
+            }
+            am.setSpeakerphoneOn(true);
+            int maxVol = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+            int targetVol = Math.max(1, (int) Math.round(maxVol * 0.85));
+            if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) < targetVol) {
+                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, targetVol, 0);
+            }
+            speakerForced = true;
+            Log.i(TAG, "Auto speakerphone enabled (vol=" + targetVol + "/" + maxVol + ")");
+        } catch (Throwable t) {
+            Log.w(TAG, "Cannot enable speakerphone: " + t.getMessage());
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void restoreAudioRouting() {
+        mainHandler.removeCallbacks(enableSpeakerTask);
+        if (!speakerForced) return;
+        speakerForced = false;
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice();
+            }
+            am.setSpeakerphoneOn(false);
+            if (savedVoiceVolume >= 0) {
+                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, savedVoiceVolume, 0);
+                savedVoiceVolume = -1;
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private void finishRecording(boolean queryCallLogAndTranscribe) {
+        restoreAudioRouting();
         final WavAudioRecorder.Result res = recorder.stop();
         startForegroundCompat(false);
         if (res == null) return;

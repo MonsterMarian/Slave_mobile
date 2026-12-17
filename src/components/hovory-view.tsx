@@ -43,8 +43,10 @@ import {
   nactiAudioBase64,
   nactiHovory,
   nactiStavHovoru,
+  nastavAutoReproduktor,
   nastavHlidaniHovoru,
   nastavPrichoziHovory,
+  nastavZdrojZvuku,
   odebirejHovory,
   otevriUsnadneni,
   pozadejOpravneniHovoru,
@@ -361,6 +363,43 @@ export function HovoryView({
               </span>
               <SwitchPill on={stav?.includeIncoming ?? false} />
             </button>
+
+            <button
+              type="button"
+              aria-pressed={stav?.autoSpeakerphone ?? true}
+              onClick={() => void nastavAutoReproduktor(!(stav?.autoSpeakerphone ?? true)).then(setStav)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 py-1 text-left"
+            >
+              <span className="flex flex-col">
+                <span className="text-sm font-medium">Automatický hlasitý odposlech</span>
+                <span className="text-xs text-muted-foreground">Zapne reproduktor + zesílí hovor, aby byla čistě slyšet druhá strana</span>
+              </span>
+              <SwitchPill on={stav?.autoSpeakerphone ?? true} />
+            </button>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-xs text-muted-foreground">Zdroj:</span>
+              {[
+                { id: "auto", label: "Auto (bez AEC)" },
+                { id: "UNPROCESSED", label: "Unprocessed" },
+                { id: "MIC", label: "Mikrofon" },
+                { id: "VOICE_CALL", label: "Linka" },
+              ].map((src) => (
+                <button
+                  key={src.id}
+                  type="button"
+                  onClick={() => void nastavZdrojZvuku(src.id).then(setStav)}
+                  className={cn(
+                    "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                    (stav?.audioSourceMode ?? "auto") === src.id
+                      ? "border-transparent bg-brand-muted text-brand"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {src.label}
+                </button>
+              ))}
+            </div>
 
             {(chybiOpravneni || (stav && !stav.accessibilityEnabled)) && (
               <div className="flex flex-wrap gap-2 pt-1">

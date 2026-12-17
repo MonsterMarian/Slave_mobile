@@ -55,6 +55,8 @@ export interface StavHovoru {
   monitoring: boolean;
   recording: boolean;
   includeIncoming: boolean;
+  autoSpeakerphone?: boolean;
+  audioSourceMode?: string;
   accessibilityEnabled: boolean;
   permissions: {
     audio: boolean;
@@ -73,6 +75,8 @@ interface CallRecorderPluginApi {
   openAccessibilitySettings(): Promise<void>;
   setMonitoring(opts: { enabled: boolean }): Promise<StavHovoru>;
   setIncludeIncoming(opts: { enabled: boolean }): Promise<StavHovoru>;
+  setAutoSpeakerphone(opts: { enabled: boolean }): Promise<StavHovoru>;
+  setAudioSourceMode(opts: { mode: string }): Promise<StavHovoru>;
   listCalls(): Promise<{ calls: HovorZaznam[] }>;
   playCall(opts: { id: string }): Promise<{ playingId: string | null; durationMs?: number }>;
   stopPlayback(): Promise<{ playingId: string | null }>;
@@ -384,6 +388,16 @@ export async function nastavHlidaniHovoru(enabled: boolean): Promise<StavHovoru>
 export async function nastavPrichoziHovory(enabled: boolean): Promise<StavHovoru> {
   if (!isNative()) return WEB_STATUS;
   return CallRecorder.setIncludeIncoming({ enabled });
+}
+
+export async function nastavAutoReproduktor(enabled: boolean): Promise<StavHovoru> {
+  if (!isNative()) return WEB_STATUS;
+  return CallRecorder.setAutoSpeakerphone({ enabled });
+}
+
+export async function nastavZdrojZvuku(mode: string): Promise<StavHovoru> {
+  if (!isNative()) return WEB_STATUS;
+  return CallRecorder.setAudioSourceMode({ mode });
 }
 
 export async function nactiHovory(): Promise<HovorZaznam[]> {
