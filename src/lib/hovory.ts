@@ -14,6 +14,7 @@ export interface HovorZaznam {
   timestamp: number;
   number: string;
   contactName: string;
+  location?: string;
   durationSec: number;
   direction: "outgoing" | "incoming" | "test" | string;
   simName: string;
@@ -78,7 +79,71 @@ const CallRecorder = registerPlugin<CallRecorderPluginApi>("CallRecorder");
 export const HOVORY_TABULKA_ID = "hovory-vodafone";
 export const HOVORY_TABULKA_NAZEV = "Hovory Vodafone";
 
-const ZAHLAVI = ["Datum", "Číslo", "Kontakt", "Směr", "Délka", "SIM", "Audio", "Přepis"] as const;
+const ZAHLAVI = ["Datum", "Číslo", "Kontakt", "Lokace", "Směr", "Délka", "SIM", "Audio", "Přepis"] as const;
+
+const CZ_KRAJE: Record<string, string> = {
+  "31": "Česko – Středočeský kraj",
+  "32": "Česko – Středočeský kraj",
+  "35": "Česko – Karlovarský kraj",
+  "37": "Česko – Plzeňský kraj",
+  "38": "Česko – Jihočeský kraj",
+  "39": "Česko – Jihočeský kraj",
+  "41": "Česko – Ústecký kraj",
+  "46": "Česko – Pardubický kraj",
+  "47": "Česko – Ústecký kraj",
+  "48": "Česko – Liberecký kraj",
+  "49": "Česko – Královéhradecký kraj",
+  "51": "Česko – Jihomoravský kraj",
+  "53": "Česko – Jihomoravský kraj",
+  "54": "Česko – Jihomoravský kraj",
+  "55": "Česko – Moravskoslezský kraj",
+  "56": "Česko – Vysočina",
+  "57": "Česko – Zlínský kraj",
+  "58": "Česko – Olomoucký kraj",
+  "59": "Česko – Moravskoslezský kraj",
+};
+
+const ZAHRANICI: [string, string][] = [
+  ["+421", "Slovensko"],
+  ["+380", "Ukrajina"],
+  ["+49", "Německo"],
+  ["+43", "Rakousko"],
+  ["+48", "Polsko"],
+  ["+44", "Velká Británie"],
+  ["+33", "Francie"],
+  ["+39", "Itálie"],
+  ["+34", "Španělsko"],
+  ["+31", "Nizozemsko"],
+  ["+41", "Švýcarsko"],
+  ["+1", "USA / Kanada"],
+];
+
+/** Odhad lokace volaného čísla z předvolby (české kraje pevných linek, CZ mobil, zahraničí). */
+export function odhadLokaceCisla(raw: string): string {
+  if (!raw) return "";
+  let c = raw.replace(/[\s\-()]/g, "");
+  if (c.startsWith("00")) c = `+${c.slice(2)}`;
+  if (!c) return "";
+
+  const cz = c.startsWith("+420") ? c.slice(4) : !c.startsWith("+") && /^\d{9}$/.test(c) ? c : null;
+  if (cz && /^\d{9}$/.test(cz)) {
+    if (cz.startsWith("2")) return "Česko – Praha / Středočeský kraj";
+    const kraj = CZ_KRAJE[cz.slice(0, 2)];
+    if (kraj) return kraj;
+    if (cz.startsWith("60") || cz.startsWith("7")) return "Česko (mobil)";
+    if (cz.startsWith("800")) return "Česko (bezplatná linka)";
+    return "Česko";
+  }
+
+  for (const [prefix, stat] of ZAHRANICI) {
+    if (c.startsWith(prefix)) return stat;
+  }
+  return "";
+}
+
+export function lokaceHovoru(h: Pick<HovorZaznam, "location" | "number">): string {
+  return h.location?.trim() || odhadLokaceCisla(h.number);
+}
 
 export function formatujDelku(sekundy: number): string {
   const s = Math.max(0, Math.round(sekundy));
@@ -128,6 +193,7 @@ export function sestavTabulkuHovoru(hovory: HovorZaznam[], existujici?: Tabulka)
       formatujDatumHovoru(h.timestamp),
       h.number || "Neznámé číslo",
       h.contactName || "",
+      lokaceHovoru(h),
       smerPopisek(h.direction),
       formatujDelku(h.durationSec),
       h.simName || "Vodafone CZ",

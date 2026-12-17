@@ -302,6 +302,7 @@ public class CallRecorderPlugin extends Plugin {
                 obj.put("timestamp", now);
                 obj.put("number", "Test nahrávky");
                 obj.put("contactName", "Zkušební záznam");
+                obj.put("location", "Česko (test)");
                 obj.put("durationSec", Math.max(1, res.durationSec));
                 obj.put("direction", "test");
                 obj.put("simName", sim != null ? sim.carrierName : "Vodafone CZ");

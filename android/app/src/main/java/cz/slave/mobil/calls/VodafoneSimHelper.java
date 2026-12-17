@@ -43,12 +43,14 @@ public final class VodafoneSimHelper {
     public static final class CallDetails {
         public final String number;
         public final String contactName;
+        public final String location;
         public final int durationSec;
         public final String direction;
 
-        public CallDetails(String number, String contactName, int durationSec, String direction) {
+        public CallDetails(String number, String contactName, String location, int durationSec, String direction) {
             this.number = number;
             this.contactName = contactName;
+            this.location = location;
             this.durationSec = durationSec;
             this.direction = direction;
         }
@@ -114,7 +116,7 @@ public final class VodafoneSimHelper {
     @SuppressLint("MissingPermission")
     public static CallDetails queryRecentCall(Context ctx, long callStartedAtMs, int fallbackDurationSec, String fallbackDirection) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-            return new CallDetails("", "", fallbackDurationSec, fallbackDirection);
+            return new CallDetails("", "", "", fallbackDurationSec, fallbackDirection);
         }
         long windowStart = callStartedAtMs - 15_000L;
         String[] projection = new String[] {
@@ -122,7 +124,8 @@ public final class VodafoneSimHelper {
                 CallLog.Calls.CACHED_NAME,
                 CallLog.Calls.DURATION,
                 CallLog.Calls.TYPE,
-                CallLog.Calls.DATE
+                CallLog.Calls.DATE,
+                CallLog.Calls.GEOCODED_LOCATION
         };
         try (Cursor c = ctx.getContentResolver().query(
                 CallLog.Calls.CONTENT_URI,
@@ -136,18 +139,123 @@ public final class VodafoneSimHelper {
                 String name = safe(c.getString(1));
                 int duration = c.getInt(2);
                 int type = c.getInt(3);
+                String geocoded = safe(c.getString(5));
                 String dir = fallbackDirection;
                 if (type == CallLog.Calls.OUTGOING_TYPE) dir = "outgoing";
                 else if (type == CallLog.Calls.INCOMING_TYPE) dir = "incoming";
                 if (name.isEmpty() && !number.isEmpty()) {
                     name = lookupContactName(ctx, number);
                 }
-                return new CallDetails(number, name, duration > 0 ? duration : fallbackDurationSec, dir);
+                String location = resolveLocation(ctx, number, geocoded);
+                return new CallDetails(number, name, location, duration > 0 ? duration : fallbackDurationSec, dir);
             }
         } catch (Throwable t) {
             Log.w(TAG, "Failed to query CallLog", t);
         }
-        return new CallDetails("", "", fallbackDurationSec, fallbackDirection);
+        return new CallDetails("", "", "", fallbackDurationSec, fallbackDirection);
+    }
+
+    private static String resolveLocation(Context ctx, String number, String geocoded) {
+        String contactAddr = number.isEmpty() ? "" : lookupContactLocation(ctx, number);
+        if (!contactAddr.isEmpty()) return contactAddr;
+        String byPrefix = guessLocationFromNumber(number);
+        if (!geocoded.isEmpty()) {
+            // Pokud máme konkrétnější kraj z české pevné linky než obecné „Česko“, použijeme ho
+            if (!byPrefix.isEmpty() && byPrefix.contains("–") && geocoded.length() <= 10) {
+                return byPrefix;
+            }
+            return geocoded;
+        }
+        return byPrefix;
+    }
+
+    private static String lookupContactLocation(Context ctx, String number) {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return "";
+        }
+        try {
+            Uri lookupUri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
+            String contactId = null;
+            try (Cursor c = ctx.getContentResolver().query(lookupUri, new String[] { ContactsContract.PhoneLookup._ID }, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    contactId = c.getString(0);
+                }
+            }
+            if (contactId == null) return "";
+            try (Cursor c = ctx.getContentResolver().query(
+                    ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_URI,
+                    new String[] {
+                            ContactsContract.CommonDataKinds.StructuredPostal.CITY,
+                            ContactsContract.CommonDataKinds.StructuredPostal.COUNTRY,
+                            ContactsContract.CommonDataKinds.StructuredPostal.FORMATTED_ADDRESS
+                    },
+                    ContactsContract.CommonDataKinds.StructuredPostal.CONTACT_ID + " = ?",
+                    new String[] { contactId },
+                    null
+            )) {
+                if (c != null && c.moveToFirst()) {
+                    String city = safe(c.getString(0));
+                    String country = safe(c.getString(1));
+                    String formatted = safe(c.getString(2));
+                    if (!city.isEmpty() && !country.isEmpty()) return city + ", " + country;
+                    if (!city.isEmpty()) return city;
+                    if (!formatted.isEmpty()) return formatted.replace('\n', ' ');
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "";
+    }
+
+    /**
+     * Odhad regionu / státu z telefonní předvolby (české pevné linky podle krajů, CZ mobil, zahraniční předvolby).
+     */
+    public static String guessLocationFromNumber(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.replaceAll("[\\s\\-()]", "");
+        if (cleaned.startsWith("00")) cleaned = "+" + cleaned.substring(2);
+        if (cleaned.isEmpty()) return "";
+
+        String czNational = null;
+        if (cleaned.startsWith("+420")) czNational = cleaned.substring(4);
+        else if (!cleaned.startsWith("+") && cleaned.length() == 9) czNational = cleaned;
+
+        if (czNational != null && czNational.length() == 9) {
+            if (czNational.startsWith("2")) return "Česko – Praha / Středočeský kraj";
+            String p2 = czNational.substring(0, 2);
+            switch (p2) {
+                case "31": case "32": return "Česko – Středočeský kraj";
+                case "35": return "Česko – Karlovarský kraj";
+                case "37": return "Česko – Plzeňský kraj";
+                case "38": case "39": return "Česko – Jihočeský kraj";
+                case "41": case "47": return "Česko – Ústecký kraj";
+                case "46": return "Česko – Pardubický kraj";
+                case "48": return "Česko – Liberecký kraj";
+                case "49": return "Česko – Královéhradecký kraj";
+                case "51": case "53": case "54": return "Česko – Jihomoravský kraj";
+                case "55": case "59": return "Česko – Moravskoslezský kraj";
+                case "56": return "Česko – Vysočina";
+                case "57": return "Česko – Zlínský kraj";
+                case "58": return "Česko – Olomoucký kraj";
+            }
+            if (czNational.startsWith("60") || czNational.startsWith("7")) return "Česko (mobil)";
+            if (czNational.startsWith("800")) return "Česko (bezplatná linka)";
+            if (czNational.startsWith("8") || czNational.startsWith("9")) return "Česko";
+            return "Česko";
+        }
+
+        if (cleaned.startsWith("+421")) return "Slovensko";
+        if (cleaned.startsWith("+49")) return "Německo";
+        if (cleaned.startsWith("+43")) return "Rakousko";
+        if (cleaned.startsWith("+48")) return "Polsko";
+        if (cleaned.startsWith("+44")) return "Velká Británie";
+        if (cleaned.startsWith("+33")) return "Francie";
+        if (cleaned.startsWith("+39")) return "Itálie";
+        if (cleaned.startsWith("+34")) return "Španělsko";
+        if (cleaned.startsWith("+31")) return "Nizozemsko";
+        if (cleaned.startsWith("+41")) return "Švýcarsko";
+        if (cleaned.startsWith("+380")) return "Ukrajina";
+        if (cleaned.startsWith("+1")) return "USA / Kanada";
+        return "";
     }
 
     private static String lookupContactName(Context ctx, String number) {

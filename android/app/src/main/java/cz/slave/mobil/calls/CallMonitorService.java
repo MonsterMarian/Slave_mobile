@@ -291,7 +291,7 @@ public class CallMonitorService extends Service {
         final String id = "call_" + startedMs;
 
         if (!queryCallLogAndTranscribe) {
-            saveEntry(id, startedMs, "", "", res.durationSec, direction, simName, res);
+            saveEntry(id, startedMs, "", "", "", res.durationSec, direction, simName, res);
             return;
         }
 
@@ -305,6 +305,7 @@ public class CallMonitorService extends Service {
                     startedMs,
                     details.number,
                     details.contactName,
+                    details.location,
                     details.durationSec > 0 ? details.durationSec : res.durationSec,
                     details.direction,
                     simName,
@@ -319,6 +320,7 @@ public class CallMonitorService extends Service {
             long timestamp,
             String number,
             String contactName,
+            String location,
             int durationSec,
             String direction,
             String simName,
@@ -330,6 +332,7 @@ public class CallMonitorService extends Service {
             obj.put("timestamp", timestamp);
             obj.put("number", number == null ? "" : number);
             obj.put("contactName", contactName == null ? "" : contactName);
+            obj.put("location", location == null ? "" : location);
             obj.put("durationSec", Math.max(1, durationSec));
             obj.put("direction", direction);
             obj.put("simName", simName);

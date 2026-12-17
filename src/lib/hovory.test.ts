@@ -4,6 +4,8 @@ import {
   formatujDelku,
   HOVORY_TABULKA_ID,
   HOVORY_TABULKA_NAZEV,
+  lokaceHovoru,
+  odhadLokaceCisla,
   sestavTabulkuHovoru,
   smerPopisek,
   synchronizujTabulkuHovoru,
@@ -75,11 +77,22 @@ describe("hovory", () => {
     expect(t.listy).toHaveLength(2);
     expect(t.listy[0].sirky).toEqual({ "7": 320 });
     expect(t.listy[0].bunky["0,0"]).toBe("Datum");
-    expect(t.listy[0].bunky["0,6"]).toBe("Audio");
-    expect(t.listy[0].bunky["0,7"]).toBe("Přepis");
+    expect(t.listy[0].bunky["0,3"]).toBe("Lokace");
+    expect(t.listy[0].bunky["0,7"]).toBe("Audio");
+    expect(t.listy[0].bunky["0,8"]).toBe("Přepis");
     // Novější hovor je první (řádek 1)
     expect(t.listy[0].bunky["1,1"]).toBe("222");
     expect(t.listy[0].bunky["2,1"]).toBe("111");
+  });
+
+  it("odhaduje lokaci čísla z předvolby a upřednostní lokaci z Androidu", () => {
+    expect(odhadLokaceCisla("+420 222 111 000")).toBe("Česko – Praha / Středočeský kraj");
+    expect(odhadLokaceCisla("541 123 456")).toBe("Česko – Jihomoravský kraj");
+    expect(odhadLokaceCisla("+420 777 123 456")).toBe("Česko (mobil)");
+    expect(odhadLokaceCisla("+421 903 123 456")).toBe("Slovensko");
+    expect(odhadLokaceCisla("0049 30 123456")).toBe("Německo");
+    expect(lokaceHovoru({ number: "+420777123456", location: "Brno" })).toBe("Brno");
+    expect(lokaceHovoru({ number: "+420541123456", location: "" })).toBe("Česko – Jihomoravský kraj");
   });
 
   it("synchronizuje tabulku do slave:tabulky a podruhé beze změny nezapisuje", () => {
@@ -88,7 +101,8 @@ describe("hovory", () => {
     const ulozene = nactiTabulky();
     expect(ulozene).toHaveLength(1);
     expect(ulozene[0].id).toBe(HOVORY_TABULKA_ID);
-    expect(ulozene[0].listy[0].bunky["1,7"]).toBe("Ahoj, domluvíme se na zítra.");
+    expect(ulozene[0].listy[0].bunky["1,3"]).toBe("Česko (mobil)");
+    expect(ulozene[0].listy[0].bunky["1,8"]).toBe("Ahoj, domluvíme se na zítra.");
 
     // Podruhé se stejnými daty nehlásí změnu
     expect(synchronizujTabulkuHovoru(list)).toBe(false);

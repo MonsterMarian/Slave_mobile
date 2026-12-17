@@ -21,6 +21,7 @@ import {
   formatujDatumHovoru,
   formatujDelku,
   HOVORY_TABULKA_ID,
+  lokaceHovoru,
   nactiHovory,
   nactiStavHovoru,
   nastavHlidaniHovoru,
@@ -232,6 +233,7 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
                 <th className="w-12 px-2 py-2.5 text-center font-medium">Audio</th>
                 <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Datum</th>
                 <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Kontakt / Číslo</th>
+                <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Lokace</th>
                 <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">Délka</th>
                 <th className="min-w-[200px] px-2.5 py-2.5 font-medium">Přepis</th>
                 <th className="w-10 px-1 py-2.5" />
@@ -240,7 +242,7 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
             <tbody>
               {hovory.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">
                     Zatím žádné nahrané hovory. Zavolej z Vodafone SIM nebo spusť zkušební nahrávku.
                   </td>
                 </tr>
@@ -270,6 +272,9 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
                           {h.contactName && h.number ? `${h.number} · ` : ""}
                           {smerPopisek(h.direction)}
                         </div>
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2 align-top text-xs text-muted-foreground">
+                        {lokaceHovoru(h) || "—"}
                       </td>
                       <td className="tabular whitespace-nowrap px-2.5 py-2 align-top text-xs">
                         {formatujDelku(h.durationSec)}
@@ -333,6 +338,9 @@ export function HovoryView({ otevriTabulku }: { otevriTabulku: (id: string) => v
                   {formatujDelku(detail.durationSec)} · {detail.simName}
                 </span>
               </div>
+              {lokaceHovoru(detail) ? (
+                <p className="text-xs text-muted-foreground">Lokace: {lokaceHovoru(detail)}</p>
+              ) : null}
               <p className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm leading-relaxed">
                 {detail.transcript || "(bez rozpoznané řeči)"}
               </p>
