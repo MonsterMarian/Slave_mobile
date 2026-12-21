@@ -98,7 +98,9 @@ create table if not exists public.aktivita (
   konec timestamptz not null check (konec >= start),
   app text not null check (length(app) between 1 and 300),
   titulek text not null default '',
-  unique (user_id, zarizeni, start, app)
+  -- okno = co bylo v popředí (počítá se do času); media = co hrálo (název videa/skladby z oznámení, jen informace)
+  druh text not null default 'okno' check (druh in ('okno', 'media')),
+  unique (user_id, zarizeni, start, app, druh)
 );
 alter table public.aktivita enable row level security;
 drop policy if exists vlastni on public.aktivita;

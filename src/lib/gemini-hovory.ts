@@ -91,7 +91,7 @@ export function parsujGeminiJson(rawText: string): GeminiAnalyzaVysledek {
   return { transcript, summary, tasks, suggestedOutcome };
 }
 
-async function volejGemini(apiKey: string, parts: unknown[]): Promise<string> {
+export async function volejGemini(apiKey: string, parts: unknown[]): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",

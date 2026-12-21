@@ -1,21 +1,46 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
-import { Aktivita, delka, nactiDen, sekundy, souhrn, video, type Radek, type StavTelefonu } from "@/lib/aktivita";
+import {
+  Aktivita,
+  delka,
+  denIso,
+  nactiObdobi,
+  poDnech,
+  rozsahDne,
+  rozsahTydne,
+  sekundy,
+  souhrn,
+  staty,
+  video,
+  type Radek,
+  type StavTelefonu,
+} from "@/lib/aktivita";
+import { kategorieVideaS, nactiKategorieAi, roztridVideaAi } from "@/lib/aktivita-ai";
+import { KATEGORIE, kategorie, nazev, type Kategorie } from "@/lib/aktivita-kategorie";
 import { isNative } from "@/lib/native";
 import { klient, prihlasenJako } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
-const dnes = () => new Date().toLocaleDateString("sv-SE");
 const cas = (iso: string) => new Date(iso).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
-const barva = (s: string) => {
-  let h = 0;
-  for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return `hsl(${h % 360} 65% 55%)`;
+
+// Pevné barvy, ať je kategorie poznat napříč dny i zařízeními.
+const BARVA: Record<Kategorie, string> = {
+  "Vývoj a práce": "#3b82f6",
+  Komunikace: "#22c55e",
+  "Sociální sítě": "#ec4899",
+  "Video a zábava": "#ef4444",
+  Hudba: "#a855f7",
+  Hry: "#f97316",
+  Vzdělávání: "#14b8a6",
+  Nakupování: "#eab308",
+  Zprávy: "#8b5cf6",
+  Systém: "#94a3b8",
+  Ostatní: "#71717a",
 };
 
 /** Stav sběru v tomhle telefonu: oprávnění a vlastní přihlášení pro odesílání na pozadí. */
@@ -25,7 +50,8 @@ function TelefonCard({ poOdeslani }: { poOdeslani: () => void }) {
   const [zprava, setZprava] = React.useState("");
   const [prace, setPrace] = React.useState(false);
 
-  const nacti = React.useCallback(() => void Aktivita.stav().then(setStav), []);
+  // starší APK bez pluginu Aktivita (web přišel přes OTA): karta se jen neukáže
+  const nacti = React.useCallback(() => void Aktivita.stav().then(setStav, () => setStav(null)), []);
   React.useEffect(() => {
     nacti();
     // po návratu z Nastavení Androidu (povolení přístupu) ukázat nový stav
@@ -113,37 +139,183 @@ function TelefonCard({ poOdeslani }: { poOdeslani: () => void }) {
   );
 }
 
-/** Časová osa všech zařízení (PC přes BIG_brother/tracker.py, telefony přes plugin Aktivita) za jeden den. */
+function Seznam({ polozky, barva }: { polozky: [string, number][]; barva?: (k: string) => string }) {
+  if (polozky.length === 0) return <p className="text-sm text-muted-foreground">nic</p>;
+  const max = polozky[0][1];
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm">
+      {polozky.map(([k, s]) => (
+        <li key={k} className="flex flex-col gap-0.5">
+          <div className="flex gap-2">
+            <span className="min-w-0 flex-1 break-words">{k}</span>
+            <span className="tabular shrink-0 text-muted-foreground">{delka(s)}</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-muted">
+            <div className="h-full rounded-full" style={{ width: `${(s / max) * 100}%`, background: barva?.(k) ?? "var(--brand)" }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** YouTube videa seskupená podle kategorie; AI zpřesní kategorie a pamatuje si je. */
+function YoutubeCard({ videa }: { videa: [string, number][] }) {
+  const [ai, setAi] = React.useState(nactiKategorieAi);
+  const [prace, setPrace] = React.useState(false);
+  const [zprava, setZprava] = React.useState("");
+
+  const skupiny = new Map<string, [string, number][]>();
+  for (const v of videa) {
+    const k = kategorieVideaS(v[0], ai);
+    skupiny.set(k, [...(skupiny.get(k) ?? []), v]);
+  }
+  const serazene = [...skupiny].sort((a, b) => b[1].reduce((s, x) => s + x[1], 0) - a[1].reduce((s, x) => s + x[1], 0));
+
+  const roztridit = async () => {
+    setPrace(true);
+    setZprava("");
+    try {
+      const n = await roztridVideaAi(videa.map(([t]) => t));
+      setAi(nactiKategorieAi());
+      setZprava(n ? `AI zařadila ${n} videí.` : "Všechna videa už jsou zařazená.");
+    } catch (e) {
+      setZprava(e instanceof Error ? e.message : String(e));
+    }
+    setPrace(false);
+  };
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center gap-2">
+        <CardTitle className="flex-1">YouTube</CardTitle>
+        {videa.length ? (
+          <Button variant="outline" size="sm" className="h-9" disabled={prace} onClick={() => void roztridit()}>
+            <Sparkles /> {prace ? "Třídím…" : "Roztřídit AI"}
+          </Button>
+        ) : null}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {zprava ? <p className="text-muted-foreground">{zprava}</p> : null}
+        {videa.length === 0 ? <p className="text-muted-foreground">nic</p> : null}
+        {serazene.map(([k, vv]) => (
+          <div key={k} className="flex flex-col gap-1">
+            <p className="font-medium">
+              {k} <span className="tabular font-normal text-muted-foreground">· {delka(vv.reduce((s, x) => s + x[1], 0))}</span>
+            </p>
+            <ul className="flex flex-col gap-0.5 pl-3">
+              {vv.map(([t, s]) => (
+                <li key={t} className="flex gap-2">
+                  <span className="min-w-0 flex-1 break-words">{t}</span>
+                  <span className="tabular shrink-0 text-muted-foreground">{delka(s)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Osa({ radky, od }: { radky: Radek[]; od: Date }) {
+  const { zarizeni } = souhrn(radky);
+  const pulnoc = od.getTime();
+  const DEN = 86_400_000;
+  if (zarizeni.size === 0) return <p className="text-sm text-muted-foreground">Pro tento den nejsou žádná data.</p>;
+  return (
+    <section className="flex flex-col gap-1">
+      {[...zarizeni].map(([z, rr]) => (
+        <div key={z} className="flex flex-col gap-1">
+          <span className="text-sm font-medium">{z}</span>
+          <div className="relative h-7 overflow-hidden rounded-md bg-muted" role="img" aria-label={`Časová osa ${z}`}>
+            {rr.map((r) => {
+              const l = ((Date.parse(r.start) - pulnoc) / DEN) * 100;
+              const w = Math.min(100 - l, ((Date.parse(r.konec) - Date.parse(r.start)) / DEN) * 100);
+              return (
+                <span
+                  key={r.start + r.app}
+                  className="absolute inset-y-0 min-w-0.5"
+                  style={{ left: `${l}%`, width: `${w}%`, background: BARVA[kategorie(r)] }}
+                  title={`${cas(r.start)}–${cas(r.konec)} ${nazev(r)} ${r.titulek}`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <div className="tabular flex justify-between text-[11px] text-muted-foreground">
+        {[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => (
+          <span key={h}>{h}</span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Tyden({ radky, od }: { radky: Radek[]; od: Date }) {
+  const dny = poDnech(radky);
+  const souctyDnu = [...Array(7)].map((_, i) => {
+    const d = new Date(od);
+    d.setDate(d.getDate() + i);
+    const m = dny.get(denIso(d)) ?? new Map<Kategorie, number>();
+    return { d, m, celkem: [...m.values()].reduce((a, b) => a + b, 0) };
+  });
+  const max = Math.max(1, ...souctyDnu.map((x) => x.celkem));
+  return (
+    <ul className="flex flex-col gap-2">
+      {souctyDnu.map(({ d, m, celkem }) => (
+        <li key={d.toISOString()} className="flex flex-col gap-1">
+          <div className="flex text-sm">
+            <span className="flex-1 capitalize">{d.toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "numeric" })}</span>
+            <span className="tabular text-muted-foreground">{celkem ? delka(celkem) : "–"}</span>
+          </div>
+          <div className="flex h-4 overflow-hidden rounded-md bg-muted" style={{ width: `${Math.max(2, (celkem / max) * 100)}%` }}>
+            {KATEGORIE.filter((k) => m.get(k)).map((k) => (
+              <span key={k} style={{ width: `${(m.get(k)! / celkem) * 100}%`, background: BARVA[k] }} title={`${k}: ${delka(m.get(k)!)}`} />
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Časová osa všech zařízení (PC přes BIG_brother/tracker.py, telefony přes plugin Aktivita). */
 export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
-  const [den, setDen] = React.useState(dnes);
+  const [den, setDen] = React.useState(() => denIso(new Date()));
+  const [tyden, setTyden] = React.useState(false);
   const [radky, setRadky] = React.useState<Radek[]>([]);
   const [chyba, setChyba] = React.useState("");
   const [prihlasen, setPrihlasen] = React.useState<boolean | null>(null);
   const [native, setNative] = React.useState(false);
+  const [od, doo] = tyden ? rozsahTydne(den) : rozsahDne(den);
+  const odIso = od.toISOString(), doIso = doo.toISOString();
 
   const nacti = React.useCallback(async () => {
     const ok = !!(await klient().auth.getSession()).data.session;
     setPrihlasen(ok);
     if (!ok) return;
     try {
-      setRadky(await nactiDen(den));
+      setRadky(await nactiObdobi(new Date(odIso), new Date(doIso)));
       setChyba("");
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
     }
-  }, [den]);
+  }, [odIso, doIso]);
 
   React.useEffect(() => {
     setNative(isNative());
     void nacti();
-    const t = setInterval(() => den === dnes() && void nacti(), 60_000);
+    // obnovovat jen pohled, do kterého ještě přibývají data
+    const t = setInterval(() => Date.now() < Date.parse(doIso) && void nacti(), 60_000);
     return () => clearInterval(t);
-  }, [nacti, den]);
+  }, [nacti, doIso]);
 
   const posun = (o: number) => {
     const d = new Date(`${den}T12:00`);
-    d.setDate(d.getDate() + o);
-    setDen(d.toLocaleDateString("sv-SE"));
+    d.setDate(d.getDate() + o * (tyden ? 7 : 1));
+    setDen(denIso(d));
   };
 
   if (prihlasen === false) {
@@ -157,19 +329,36 @@ export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
     );
   }
 
-  const { aplikace, videa, zarizeni } = souhrn(radky);
-  const pulnoc = new Date(`${den}T00:00`).getTime();
-  const DEN = 86_400_000;
+  const { aplikace, kategorie: kat, videa } = souhrn(radky);
+  const barvaKategorie = (k: string) => BARVA[k as Kategorie] ?? BARVA.Ostatní;
 
   return (
     <div className="flex flex-col gap-4 px-4 py-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h1 className="flex-1 text-lg font-semibold tracking-tight">Aktivita</h1>
-        <Button variant="ghost" className="size-11" aria-label="Předchozí den" onClick={() => posun(-1)}>
+        <div className="flex rounded-md border p-0.5" role="group" aria-label="Období">
+          {(["Den", "Týden"] as const).map((n) => {
+            const on = (n === "Týden") === tyden;
+            return (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setTyden(n === "Týden")}
+                className={cn("h-9 rounded px-3 text-sm", on ? "bg-brand-muted text-brand" : "text-muted-foreground")}
+              >
+                {n}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" className="size-11" aria-label={tyden ? "Předchozí týden" : "Předchozí den"} onClick={() => posun(-1)}>
           <ChevronLeft className="size-5" />
         </Button>
-        <Input type="date" aria-label="Den" className="h-11 w-auto" value={den} onChange={(e) => e.target.value && setDen(e.target.value)} />
-        <Button variant="ghost" className="size-11" aria-label="Další den" onClick={() => posun(1)}>
+        <Input type="date" aria-label="Den" className="h-11 flex-1" value={den} onChange={(e) => e.target.value && setDen(e.target.value)} />
+        <Button variant="ghost" className="size-11" aria-label={tyden ? "Další týden" : "Další den"} onClick={() => posun(1)}>
           <ChevronRight className="size-5" />
         </Button>
       </div>
@@ -177,91 +366,89 @@ export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
       {native ? <TelefonCard poOdeslani={() => void nacti()} /> : null}
       {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
 
-      <section className="flex flex-col gap-1">
-        {zarizeni.size === 0 ? <p className="text-sm text-muted-foreground">Pro tento den nejsou žádná data.</p> : null}
-        {[...zarizeni].map(([z, rr]) => (
-          <div key={z} className="flex flex-col gap-1">
-            <span className="text-sm font-medium">{z}</span>
-            <div className="relative h-7 overflow-hidden rounded-md bg-muted" role="img" aria-label={`Časová osa ${z}`}>
-              {rr.map((r) => {
-                const l = ((Date.parse(r.start) - pulnoc) / DEN) * 100;
-                const w = Math.min(100 - l, ((Date.parse(r.konec) - Date.parse(r.start)) / DEN) * 100);
-                return (
-                  <span
-                    key={r.start + r.app}
-                    className="absolute inset-y-0 min-w-0.5"
-                    style={{ left: `${l}%`, width: `${w}%`, background: barva(r.app) }}
-                    title={`${cas(r.start)}–${cas(r.konec)} ${r.app} ${r.titulek}`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        {zarizeni.size ? (
-          <div className="tabular flex justify-between text-[11px] text-muted-foreground">
-            {[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => (
-              <span key={h}>{h}</span>
-            ))}
-          </div>
-        ) : null}
-      </section>
+      {tyden ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Týden</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Tyden radky={radky} od={od} />
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <Osa radky={radky} od={od} />
+          {staty(radky).map((s) => (
+            <Card key={s.zarizeni}>
+              <CardHeader>
+                <CardTitle>{s.zarizeni}</CardTitle>
+                <CardDescription>
+                  {delka(s.celkem)} aktivně · {cas(s.prvni)}–{cas(s.posledni)}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <p className="text-muted-foreground">Nejdelší soustředění</p>
+                  <p className="break-words">
+                    {delka(s.nejdelsi.sekundy)} · {s.nejdelsi.nazev}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Přepnutí aplikací</p>
+                  <p className="tabular">
+                    {s.prepnuti} ({Math.round(s.prepnuti / Math.max(1, s.celkem / 3600))} za hodinu)
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </>
+      )}
 
       <Card>
         <CardHeader>
-          <CardTitle>Aplikace</CardTitle>
+          <CardTitle>Kategorie</CardTitle>
         </CardHeader>
         <CardContent>
-          <ul className="flex flex-col gap-1 text-sm">
-            {aplikace.slice(0, 25).map(([k, s]) => (
-              <li key={k} className="flex gap-2">
-                <span className="size-3 shrink-0 translate-y-1 rounded-sm" style={{ background: barva(k.split(" · ")[1]) }} />
-                <span className="min-w-0 flex-1 break-words">{k}</span>
-                <span className="tabular shrink-0 text-muted-foreground">{delka(s)}</span>
-              </li>
-            ))}
-            {aplikace.length === 0 ? <li className="text-muted-foreground">nic</li> : null}
-          </ul>
+          <Seznam polozky={kat} barva={barvaKategorie} />
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>YouTube</CardTitle>
+          <CardTitle>Aplikace a weby</CardTitle>
         </CardHeader>
         <CardContent>
-          <ul className="flex flex-col gap-1 text-sm">
-            {videa.map(([v, s]) => (
-              <li key={v} className="flex gap-2">
-                <span className="min-w-0 flex-1 break-words">{v}</span>
-                <span className="tabular shrink-0 text-muted-foreground">{delka(s)}</span>
-              </li>
-            ))}
-            {videa.length === 0 ? <li className="text-muted-foreground">nic</li> : null}
-          </ul>
+          <Seznam polozky={aplikace.slice(0, 25)} barva={(k) => BARVA[kategorie({ app: k.split(" · ")[1] ?? k, titulek: "" })]} />
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Podrobně</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="flex flex-col divide-y text-sm">
-            {radky.map((r) => (
-              <li key={r.zarizeni + r.start + r.app} className="flex flex-col py-1.5">
-                <span className="tabular text-xs text-muted-foreground">
-                  {cas(r.start)}–{cas(r.konec)} · {delka(sekundy(r))} · {r.zarizeni}
-                </span>
-                <span className={cn("break-words", video(r) && "text-destructive")}>
-                  {r.app}
-                  {r.titulek ? ` – ${r.titulek}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+      <YoutubeCard videa={videa} />
+
+      {!tyden ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Podrobně</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex flex-col divide-y text-sm">
+              {radky
+                .filter((r) => r.druh !== "media")
+                .map((r) => (
+                  <li key={r.zarizeni + r.start + r.app} className="flex flex-col py-1.5">
+                    <span className="tabular text-xs text-muted-foreground">
+                      {cas(r.start)}–{cas(r.konec)} · {delka(sekundy(r))} · {r.zarizeni} · {kategorie(r)}
+                    </span>
+                    <span className={cn("break-words", video(r) && "text-destructive")}>
+                      {nazev(r)}
+                      {r.titulek ? ` – ${r.titulek}` : ""}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

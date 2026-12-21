@@ -6,8 +6,10 @@ import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Process;
 
@@ -23,8 +25,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** Sbírá používání aplikací a názvy přehrávaných médií a posílá je do Supabase (tabulka aktivita). */
 final class AktivitaSync {
@@ -114,10 +119,11 @@ final class AktivitaSync {
                 }
                 for (int i = 0; i < media.length(); i++) {
                     JSONObject m = media.getJSONObject(i);
-                    pridej(radky, uid, zar, jmeno(c, m.getString("pkg")), m.getString("titulek"), m.getLong("start"), m.getLong("konec"));
+                    pridej(radky, uid, zar, jmeno(c, m.getString("pkg")), m.getString("titulek"), "media",
+                            m.getLong("start"), m.getLong("konec"));
                 }
                 if (!radky.isEmpty()) {
-                    post("/rest/v1/aktivita?on_conflict=user_id,zarizeni,start,app",
+                    post("/rest/v1/aktivita?on_conflict=user_id,zarizeni,start,app,druh",
                             new JSONArray(radky.values()).toString(), token(c));
                 }
                 synchronized (MEDIA) { // poslední médium může dál běžet, zbytek je odeslaný
@@ -140,6 +146,7 @@ final class AktivitaSync {
             throws JSONException {
         UsageEvents ev = c.getSystemService(UsageStatsManager.class).queryEvents(od, ted);
         UsageEvents.Event e = new UsageEvents.Event();
+        Set<String> vynechat = vynechane(c);
         String cur = null;
         long start = 0, konec = -1;
         while (ev.hasNextEvent()) {
@@ -152,38 +159,63 @@ final class AktivitaSync {
                     konec = -1;
                     continue;
                 }
-                if (cur != null) pridej(out, uid, zar, jmeno(c, cur), "", start, konec < 0 ? t : konec);
+                if (cur != null) usek(c, vynechat, out, uid, zar, cur, start, konec < 0 ? t : konec);
                 cur = pkg;
                 start = t;
                 konec = -1;
             } else if (typ == UsageEvents.Event.ACTIVITY_PAUSED && pkg.equals(cur)) {
                 konec = t;
             } else if (typ == UsageEvents.Event.SCREEN_NON_INTERACTIVE && cur != null) {
-                pridej(out, uid, zar, jmeno(c, cur), "", start, konec < 0 ? t : konec);
+                usek(c, vynechat, out, uid, zar, cur, start, konec < 0 ? t : konec);
                 cur = null;
             }
         }
         if (cur == null) return ted;
-        pridej(out, uid, zar, jmeno(c, cur), "", start, konec < 0 ? ted : konec);
+        usek(c, vynechat, out, uid, zar, cur, start, konec < 0 ? ted : konec);
         return start;
     }
 
-    private static void pridej(Map<String, JSONObject> out, String uid, String zar, String app, String titulek,
-                               long start, long konec) throws JSONException {
-        if (konec - start < 1000) return;
-        String s = Instant.ofEpochMilli(start).toString();
-        // stejný klíč jako unique v DB; dvakrát v jedné dávce by upsert odmítl
-        out.put(s + "|" + app, new JSONObject().put("user_id", uid).put("zarizeni", zar).put("start", s)
-                .put("konec", Instant.ofEpochMilli(konec).toString()).put("app", app).put("titulek", titulek));
+    private static void usek(Context c, Set<String> vynechat, Map<String, JSONObject> out, String uid, String zar,
+                             String pkg, long start, long konec) throws JSONException {
+        if (!vynechat.contains(pkg)) pridej(out, uid, zar, jmeno(c, pkg), "", "okno", start, konec);
     }
 
+    /** Plocha a systémové UI nejsou „co jsem dělal“: jen by přidávaly řádky mezi aplikacemi. */
+    private static Set<String> vynechane(Context c) {
+        Set<String> s = new HashSet<>();
+        s.add("com.android.systemui");
+        ResolveInfo plocha = c.getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        if (plocha != null) s.add(plocha.activityInfo.packageName);
+        return s;
+    }
+
+    /** druh: "okno" = aplikace v popředí (počítá se do času), "media" = co hrálo (jen název videa/skladby). */
+    private static void pridej(Map<String, JSONObject> out, String uid, String zar, String app, String titulek,
+                               String druh, long start, long konec) throws JSONException {
+        // médium bez dalšího oznámení má start == konec, i tak nese název videa
+        if (konec - start < 1000 && druh.equals("okno")) return;
+        String s = Instant.ofEpochMilli(start).toString();
+        // stejný klíč jako unique v DB; dvakrát v jedné dávce by upsert odmítl
+        out.put(s + "|" + app + "|" + druh, new JSONObject().put("user_id", uid).put("zarizeni", zar).put("start", s)
+                .put("konec", Instant.ofEpochMilli(konec).toString()).put("app", app).put("titulek", titulek)
+                .put("druh", druh));
+    }
+
+    /** Jen pod zámkem SIT (volá ho jen run). Jména aplikací se mění zřídka, mezipaměť drží po dobu procesu. */
+    private static final Map<String, String> JMENA = new HashMap<>();
+
     private static String jmeno(Context c, String pkg) {
+        String j = JMENA.get(pkg);
+        if (j != null) return j;
         PackageManager pm = c.getPackageManager();
         try {
-            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+            j = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
         } catch (PackageManager.NameNotFoundException e) {
-            return pkg; // odinstalovaná aplikace
+            j = pkg; // odinstalovaná aplikace
         }
+        JMENA.put(pkg, j);
+        return j;
     }
 
     private static String token(Context c) throws IOException, JSONException {
