@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { SwitchPill } from "@/components/ui/switch-pill";
+import { odhlasTelefon, prihlasTelefon } from "@/lib/aktivita";
 import {
   nactiGeminiKlic,
   nastavGeminiAudio,
@@ -57,6 +58,7 @@ function SyncCard() {
     const { data, error } = await klient().auth.signInWithPassword({ email: email.trim(), password: heslo });
     setPrace(false);
     if (error) return setZprava(`Přihlášení se nepovedlo: ${error.message}`);
+    void prihlasTelefon(email.trim(), heslo);
     setHeslo("");
     setKdo(data.user.email ?? email);
     await obnovSync();
@@ -71,6 +73,7 @@ function SyncCard() {
     setPrace(false);
     if (error) return setZprava(`Účet se nepodařilo vytvořit: ${error.message}`);
     if (!data.session) return setZprava("Účet je vytvořený. Potvrď ho odkazem v e-mailu a pak se tady přihlas.");
+    void prihlasTelefon(email.trim(), heslo);
     setHeslo("");
     setKdo(data.user?.email ?? email);
     await obnovSync();
@@ -79,6 +82,7 @@ function SyncCard() {
 
   const odhlasit = async () => {
     await klient().auth.signOut();
+    await odhlasTelefon();
     zapomenSync();
     setKdo(null);
     setZprava("Odhlášeno. Data v telefonu zůstala.");

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!--
         usesCleartextTraffic: sidecar Slave na PC běží v LAN / Tailscale na
         obyčejném http:// a ws:// (žádný certifikát). Od targetSdk 28 Android
@@ -62,6 +63,23 @@
                 android:resource="@xml/call_accessibility_service" />
         </service>
 
+        <!-- Aktivita: odesílání používání aplikací do Supabase každých 15 min (aktivita/AktivitaJob) -->
+        <service
+            android:name=".aktivita.AktivitaJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Aktivita: názvy videí/skladeb z oznámení přehrávání (YouTube, Spotify…) -->
+        <service
+            android:name=".aktivita.MediaListener"
+            android:exported="true"
+            android:label="S/_ave – názvy videí"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".calls.BootReceiver"
             android:enabled="true"
@@ -102,4 +120,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Aktivita: JobScheduler s podmínkou sítě to na Androidu 14+ vyžaduje, jinak pád při plánování -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Aktivita: uživatel povolí v Nastavení → Přístup k využití -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Aktivita: jména aplikací místo názvů balíčků -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 </manifest>

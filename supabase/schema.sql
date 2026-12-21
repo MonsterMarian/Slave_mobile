@@ -87,3 +87,20 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Aktivita: co se kdy dělalo na PC (BIG_brother/tracker.py) a v telefonu (plugin Aktivita), záložka Aktivita.
+-- Řádek = jedno souvislé používání okna/aplikace; klient ho prodlužuje upsertem přes unique klíč.
+create table if not exists public.aktivita (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  zarizeni text not null check (length(zarizeni) between 1 and 100),
+  start timestamptz not null,
+  konec timestamptz not null check (konec >= start),
+  app text not null check (length(app) between 1 and 300),
+  titulek text not null default '',
+  unique (user_id, zarizeni, start, app)
+);
+alter table public.aktivita enable row level security;
+drop policy if exists vlastni on public.aktivita;
+create policy vlastni on public.aktivita for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

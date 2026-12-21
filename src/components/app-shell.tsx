@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays, Globe, Phone, Send, Settings, Sheet } from "lucide-react";
+import { Activity, CalendarDays, Globe, Phone, Send, Settings, Sheet } from "lucide-react";
+import { AktivitaView } from "@/components/aktivita-view";
 import { HovoryView } from "@/components/hovory-view";
 import { KalendarView } from "@/components/kalendar-view";
 import { PrikazyView } from "@/components/prikazy-view";
@@ -17,13 +18,14 @@ import { cn } from "@/lib/utils";
 
 // shortcut: spojení s PC je v UI vypnuté (2026-11-03) - Rozhovor a Přehled (chat-view, overview-view,
 // slave-provider) vrátit do NAV, až uživatel řekne.
-type Tab = "kalendar" | "tabulky" | "hovory" | "taby" | "prikaz" | "nastaveni";
+type Tab = "kalendar" | "tabulky" | "hovory" | "aktivita" | "taby" | "prikaz" | "nastaveni";
 
 // Nastavení není v liště - otevírá se ozubeným kolem vpravo nahoře.
 const NAV: { id: Tab; label: string; icon: typeof Settings }[] = [
   { id: "kalendar", label: "Kalendář", icon: CalendarDays },
   { id: "tabulky", label: "Tabulky", icon: Sheet },
   { id: "hovory", label: "Hovory", icon: Phone },
+  { id: "aktivita", label: "Aktivita", icon: Activity },
   { id: "taby", label: "Taby", icon: Globe },
   { id: "prikaz", label: "Příkaz", icon: Send },
 ];
@@ -131,6 +133,8 @@ export function AppShell() {
                 }}
                 doNastaveni={doNastaveni}
               />
+            ) : tab === "aktivita" ? (
+              <AktivitaView doNastaveni={doNastaveni} />
             ) : tab === "taby" ? (
               <TabyView doNastaveni={doNastaveni} />
             ) : tab === "prikaz" ? (

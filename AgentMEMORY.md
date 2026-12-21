@@ -32,6 +32,12 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-21 — Záložka Aktivita (časová osa PC + telefon, aplikace, YouTube videa) + nativní plugin `aktivita/`
+  (UsageStats, názvy médií z oznámení, JobScheduler 15 min, vlastní relace - přihlásí se spolu s Nastavením).
+  PC část je repo BIG_brother (`tracker.py`). Tabulka `aktivita` přidaná do `supabase/schema.sql`, ale v Supabase
+  ZATÍM NESPUŠTĚNÁ (chce přihlášení do dashboardu). Instalace přes kabel: `scripts/install-apk.ps1 <apk>` odklikne
+  MIUI potvrzení (10 s). Release klíč `android/slave.jks` na PC chybí - telefon má debug build (stejný debug klíč).
+  V telefonu ověřeno: instalace, start bez pádu, job naplánovaný, záložka se vykreslí; odesílání NEOVĚŘENO (appka nepřihlášená).
 - 2026-12-11 — Offline změny tabulek/kalendáře odejdou hned po připojení: posluchač `online` + při chybě sítě a neodeslaných změnách (`neodeslane`) nový pokus každých 5 s. OTA 2026.12.11.14.01. V telefonu NEOVĚŘENO.
 - 2026-12-10 — Taby a Příkaz bez přihlášení vysvětlují, že přihlášení z BN/MW se nepřenáší (červená poznámka „Další Ai projekt“), prázdné Taby říkají, kde se přihlásit rozšíření v Kiwi. OTA 2026.12.10.08.16.
 - 2026-11-03 — Tabulky: šířka sloupce podle textu (canvas measureText, 48–280 px) nebo ruční tažením úchytu v záhlaví
