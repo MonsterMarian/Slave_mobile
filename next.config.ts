@@ -8,6 +8,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: "export",
+  // GitHub Pages servíruje web z /Slave_mobile/ (workflow pages.yml); appka v telefonu běží z kořene
+  basePath: process.env.PAGES_BASE_PATH ?? "",
   trailingSlash: true,
   images: { unoptimized: true },
 };

@@ -37,6 +37,9 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   (aktivní čas, přepnutí, nejdelší soustředění). Sloupec `druh` (okno/media) v `aktivita`: řádky z oznámení přehrávání
   se nepočítají do času. Telefon nezapisuje plochu a systemui. PC tracker zapisuje na disk jen při změně / po 30 s.
   Návrhy dalších kroků: `docs/aktivita-napady.md`. BIG_brother/web/index.html smazán, přehled na PC = tahle appka.
+- 2026-12-21 — Tabulka `aktivita` založena v Supabase (projekt mgxbvayypbrrbdzurgcj, RLS `vlastni`, ostatní tabulky beze
+  změny). Web: https://monstermarian.github.io/Slave_mobile/ = větev `gh-pages`, nasazení `npm run pages`
+  (build s PAGES_BASE_PATH, push bez --force). GitHub Actions workflow nejde: token `gh` nemá scope `workflow`.
 - 2026-12-21 — Záložka Aktivita (časová osa PC + telefon, aplikace, YouTube videa) + nativní plugin `aktivita/`
   (UsageStats, názvy médií z oznámení, JobScheduler 15 min, vlastní relace - přihlásí se spolu s Nastavením).
   PC část je repo BIG_brother (`tracker.py`). Tabulka `aktivita` přidaná do `supabase/schema.sql`, ale v Supabase
