@@ -34,4 +34,15 @@ describe("kategorieVidea", () => {
     expect(kategorieVidea("iPhone 17 review")).toBe("Technologie");
     expect(kategorieVidea("Pes skáče")).toBe("Ostatní");
   });
+
+  it("pozná reálné tituly z historie: hudbu, reakce a seberozvoj", () => {
+    expect(kategorieVidea("Гречка - Люби меня, люби - Пианино")).toBe("Hudba");
+    expect(kategorieVidea("просто Лера - Не звони (официальный клип)")).toBe("Hudba");
+    expect(kategorieVidea("Rockefeller Street (Hardstyle Remix)")).toBe("Hudba");
+    expect(kategorieVidea("O-Zone - Dragostea Din Tei (lyrics)")).toBe("Hudba");
+    expect(kategorieVidea("Mýval přimo z PEKLA! - WoLe #666 w/@AgraelusReakce")).toBe("Zábava a reakce");
+    expect(kategorieVidea("If I Couldn't Stay Disciplined, I'd Study This for 1 Hour")).toBe("Seberozvoj");
+    expect(kategorieVidea("#1 Communication Expert: How to Stop Rambling and Be More Articulate | Vinh Giang")).toBe("Seberozvoj");
+    expect(kategorieVidea("React tutorial for beginners")).toBe("Návody a vzdělávání");
+  });
 });

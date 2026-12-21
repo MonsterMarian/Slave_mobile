@@ -33,9 +33,19 @@
   /* accent-soft: akcent ~15 % do pozadí, neprůhledně (sticky záhlaví tabulky přes něj nesmí prosvítat) */
   --brand-muted: color-mix(in srgb, var(--brand) 15%, var(--background));
   --brand-muted-foreground: var(--brand);
+
+  /* Aktivita: hodnocení času (kvalitní / hudba / neutrální / waste), ověřeno na barvoslepost */
+  --kv-kvalitni: #00a383;
+  --kv-hudba: #6a4ce2;
+  --kv-neutralni: #a1a1aa;
+  --kv-waste: #ec4647;
 }
 
 .dark {
+  --kv-kvalitni: #00a888;
+  --kv-hudba: #9887ef;
+  --kv-neutralni: #71717a;
+  --kv-waste: #eb6263;
   /* Obsidián: stejná barva jako splash a stavová lišta (#09090B). */
   --background: #09090b;
   --foreground: oklch(0.985 0 0);

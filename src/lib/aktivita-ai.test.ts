@@ -12,6 +12,6 @@ describe("parsujOdpoved", () => {
 describe("kategorieVideaS", () => {
   it("AI má přednost před klíčovými slovy", () => {
     expect(kategorieVideaS("Minecraft gameplay", {})).toBe("Hry");
-    expect(kategorieVideaS("Minecraft gameplay", { "Minecraft gameplay": "Humor a zábava" })).toBe("Humor a zábava");
+    expect(kategorieVideaS("Minecraft gameplay", { "Minecraft gameplay": "Zábava a reakce" })).toBe("Zábava a reakce");
   });
 });

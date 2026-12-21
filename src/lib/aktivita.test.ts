@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delka, poDnech, rozsahTydne, souhrn, staty, video, type Radek } from "./aktivita";
+import { delka, poDnech, poHodinach, rozsahTydne, skore, souhrn, staty, video, type Radek } from "./aktivita";
 
 const r = (zarizeni: string, app: string, titulek: string, od: string, doo: string, druh: Radek["druh"] = "okno"): Radek => ({
   zarizeni, app, titulek, druh, start: `2026-12-21T${od}:00`, konec: `2026-12-21T${doo}:00`,
@@ -43,9 +43,35 @@ describe("staty", () => {
   });
 });
 
-describe("poDnech", () => {
-  it("rozdělí čas do dnů a kategorií", () => {
-    expect(poDnech(den).get("2026-12-21")?.get("Vývoj a práce")).toBe(3600);
+describe("hodnocení", () => {
+  const ai = { X: "Návody a vzdělávání", Y: "Zábava a reakce" } as const;
+
+  it("video hodnotí podle jeho kategorie, v telefonu podle překrývajícího se přehrávání", () => {
+    const k = souhrn(den, ai).kvalita;
+    expect(k.get("Kvalitní")).toBe(3600 + 1800); // kód + návod
+    expect(k.get("Waste")).toBe(300); // okno YouTube v telefonu, hrálo Y
+    expect(skore(k)).toBe(95);
+  });
+
+  it("bez kvalitního i waste času skóre není", () => {
+    expect(skore(new Map([["Hudba", 100]]))).toBeNull();
+  });
+
+  it("poDnech sčítá po dnech a hodnocení", () => {
+    expect(poDnech(den, ai).get("2026-12-21")?.get("Kvalitní")).toBe(5400);
+  });
+
+  it("poHodinach rozdělí úsek přes hranici hodiny", () => {
+    const h = poHodinach(den, new Date("2026-12-21T00:00"), ai);
+    expect(h[9].get("Kvalitní")).toBe(3600);
+    expect(h[10].get("Kvalitní")).toBe(1800);
+    expect(h[20].get("Waste")).toBe(300);
+  });
+
+  it("číslo upozornění v titulku není součást názvu videa", () => {
+    expect(video(r("PC", "chrome.exe", "(1) Remix - YouTube - Google Chrome", "10:00", "10:05"))).toBe("Remix");
+    expect(video(r("PC", "chrome.exe", "Mýval w/\u202a@Agraelus\u202c - YouTube - Google Chrome", "10:00", "10:05"))).toBe("Mýval w/@Agraelus");
+    expect(video(r("PC", "chrome.exe", "\u3164\u3164 - YouTube - Google Chrome", "10:00", "10:05"))).toBeNull();
   });
 });
 

@@ -9,12 +9,16 @@ import { nactiJson, ulozJson } from "./uloziste";
 const KLIC = "slave:aktivita:videa-ai";
 const PLATNE = new Set<string>(KATEGORIE_VIDEI);
 
+/** Uložené zařazení; položky se starými názvy kategorií se zahodí a zařadí znovu. */
 export function nactiKategorieAi(): Record<string, KategorieVidea> {
   const v = nactiJson(KLIC);
-  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, KategorieVidea>) : {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(([, k]) => PLATNE.has(k as string))) as Record<string, KategorieVidea>;
 }
 
 export const kategorieVideaS = (titul: string, ai: Record<string, KategorieVidea>) => ai[titul] ?? kategorieVidea(titul);
+
+export const maAiKlic = () => !!nactiGeminiKlic();
 
 /** Odpověď Gemini: JSON pole kategorií ve stejném pořadí jako názvy. Neplatné položky se zahodí. */
 export function parsujOdpoved(text: string, tituly: string[]): Record<string, KategorieVidea> {
@@ -41,6 +45,8 @@ export async function roztridVideaAi(tituly: string[]): Promise<number> {
   if (nove.length === 0) return 0;
   const prompt =
     `Zařaď názvy YouTube videí do kategorií: ${KATEGORIE_VIDEI.join(", ")}.\n` +
+    `„Seberozvoj“ = disciplína, produktivita, komunikace, psychologie. „Zábava a reakce“ = reakce, memes, drama, ` +
+    `prank, shorts, let's play pro pobavení. „Hudba“ = písně, klipy, remixy, alba v jakémkoli jazyce.\n` +
     `Vrať jen JSON pole řetězců (přesně jednu z kategorií pro každé video) ve stejném pořadí.\n` +
     JSON.stringify(nove);
   const vysledek = parsujOdpoved(await volejGemini(klic, [{ text: prompt }]), nove);

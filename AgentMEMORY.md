@@ -32,6 +32,11 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-21 — Aktivita v3: hodnocení času Kvalitní / Hudba / Neutrální / Waste (`KVALITA_VIDEA`, `KVALITA_KATEGORIE`,
+  `hodnotitel()` v aktivita.ts; telefonní okno YouTube bere video z překrývajícího se přehrávání), skóre dne/týdne,
+  časová osa barvená kvalitou s detailem po klepnutí, graf po hodinách, YouTube po kategoriích s kvalitou, AI třídí
+  sama, když je Gemini klíč. Barvy `--kv-*` v globals.css ověřené validátorem dataviz. OTA 2026.12.21.18.21, web na Pages.
+  Ověřeno v prohlížeči na reálných datech dne; v telefonu NEOVĚŘENO (nebyl připojený).
 - 2026-12-21 — Aktivita v2: kategorie aplikací/webů (`aktivita-kategorie.ts`), weby z titulku prohlížeče, kategorie
   YouTube videí + třídění přes Gemini (`aktivita-ai.ts`, cache `slave:aktivita:videa-ai`), Den/Týden, statistiky
   (aktivní čas, přepnutí, nejdelší soustředění). Sloupec `druh` (okno/media) v `aktivita`: řádky z oznámení přehrávání
