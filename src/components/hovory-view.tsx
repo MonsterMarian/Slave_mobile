@@ -9,7 +9,6 @@ import {
   CloudUpload,
   Mic,
   Pause,
-  PhoneCall,
   PhoneOutgoing,
   Play,
   Phone,
@@ -51,11 +50,8 @@ import {
   lokaceHovoru,
   nactiAudioBase64,
   nactiHovory,
-  nactiStavHovoru,
   nastavAutoReproduktor,
-  nastavHlidaniHovoru,
   nastavPrichoziHovory,
-  nastavZdrojZvuku,
   odebirejHovory,
   odhadLokaceCisla,
   otevriUsnadneni,
@@ -75,17 +71,10 @@ import {
   type HovorUkol,
   type HovorZaznam,
   type ObdobiFiltr,
-  type StavHovoru,
   type StavPrehravani,
   type VysledekHovoru,
 } from "@/lib/hovory";
-import {
-  jeOdorikNastaveny,
-  nactiOdorik,
-  objednejCallbackOdorik,
-  parsujNazevOdorikSouboru,
-  synchronizujOdorikNahravky,
-} from "@/lib/odorik";
+import { nastavNahravani, sladNahravani, type StavNahravani } from "@/lib/hovory-program";
 import { isNative } from "@/lib/native";
 
 const OBDOBI: { id: ObdobiFiltr; label: string }[] = [
@@ -174,7 +163,7 @@ export function HovoryView({
   otevriTabulku: (id: string) => void;
   doNastaveni: () => void;
 }) {
-  const [stav, setStav] = React.useState<StavHovoru | null>(null);
+  const [stav, setStav] = React.useState<StavNahravani | null>(null);
   const [hovory, setHovory] = React.useState<HovorZaznam[]>([]);
   const [prehr, setPrehr] = React.useState<StavPrehravani>(PRAZDNE_PREHR);
   const [detailId, setDetailId] = React.useState<string | null>(null);
@@ -193,10 +182,9 @@ export function HovoryView({
   const [aiPrace, setAiPrace] = React.useState(false);
   const [cloudPrace, setCloudPrace] = React.useState(false);
   const [pridaneUkoly, setPridaneUkoly] = React.useState<Record<string, boolean>>({});
-  const [voipCislo, setVoipCislo] = React.useState("");
-  const [voipPrace, setVoipPrace] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const autoZpracovane = React.useRef(new Set<string>());
+  const autoPrepsane = React.useRef(new Set<string>());
 
   const native = isNative();
   const detail = hovory.find((h) => h.id === detailId) ?? null;
@@ -273,6 +261,12 @@ export function HovoryView({
     (list: HovorZaznam[]) => {
       setHovory(list);
       synchronizujTabulkuHovoru(list);
+      // Program nahrávku jen uloží, přepis umí spustit až appka.
+      for (const h of list) {
+        if (h.audioSource !== "PROGRAM" || h.transcriptStatus !== "pending" || autoPrepsane.current.has(h.id)) continue;
+        autoPrepsane.current.add(h.id);
+        void prepisHovorZnovu(h.id);
+      }
       // Pokud má uživatel zapnutý Gemini cloudový přepis a API klíč, automaticky přepíše + shrne nové hovory
       if (pouzivatGeminiAudio() && nactiGeminiKlic()) {
         for (const h of list) {
@@ -289,14 +283,10 @@ export function HovoryView({
 
   const obnov = React.useCallback(async () => {
     try {
-      const [s, list] = await Promise.all([nactiStavHovoru(), nactiHovory()]);
+      const [s, list] = await Promise.all([sladNahravani(), nactiHovory()]);
       setStav(s);
       if (!s.playingId) setPrehr(PRAZDNE_PREHR);
       zpracujNoveHovory(list);
-      // Pokud přibyly Odorik nahrávky v Supabase Storage, automaticky je stáhne
-      void synchronizujOdorikNahravky(new Set(list.map((h) => h.id))).then((n) => {
-        if (n > 0) void nactiHovory().then(zpracujNoveHovory);
-      });
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
     }
@@ -306,6 +296,7 @@ export function HovoryView({
     void obnov();
     let cleanup = () => {};
     let pryc = false;
+    let podruhe: ReturnType<typeof setTimeout> | undefined;
     void odebirejHovory(
       (list) => zpracujNoveHovory(list),
       (p) => setPrehr(p),
@@ -316,11 +307,16 @@ export function HovoryView({
     });
 
     const priNavratu = () => {
-      if (document.visibilityState === "visible") void obnov();
+      if (document.visibilityState !== "visible") return;
+      void obnov();
+      // Program ukládá hovor pár vteřin po zavěšení, appka se o tom sama nedozví.
+      clearTimeout(podruhe);
+      podruhe = setTimeout(() => void obnov(), 6000);
     };
     document.addEventListener("visibilitychange", priNavratu);
     return () => {
       pryc = true;
+      clearTimeout(podruhe);
       cleanup();
       document.removeEventListener("visibilitychange", priNavratu);
       void zastavPrehravani();
@@ -431,22 +427,6 @@ export function HovoryView({
     }
   };
 
-  const zavolatVoip = async () => {
-    setChyba("");
-    setInfo("");
-    setVoipPrace(true);
-    try {
-      const cfg = nactiOdorik();
-      await objednejCallbackOdorik(cfg, voipCislo);
-      setInfo(`Odorik callback objednán na ${voipCislo} – zvedni příchozí hovor (funguje i ve sluchátkách).`);
-      setVoipCislo("");
-    } catch (e) {
-      setChyba(e instanceof Error ? e.message : String(e));
-    } finally {
-      setVoipPrace(false);
-    }
-  };
-
   const importovatSoubor = async (file: File) => {
     setChyba("");
     setInfo("");
@@ -458,17 +438,16 @@ export function HovoryView({
         bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       }
       const base64 = btoa(bin);
-      const parsed = parsujNazevOdorikSouboru(file.name, nactiOdorik().caller);
-      const number = parsed?.number || file.name.replace(/\.[^.]+$/, "");
+      const number = file.name.replace(/\.[^.]+$/, "");
       await importujAudioHovoru({
         id: `imp_${Date.now()}`,
-        timestamp: parsed?.timestamp || file.lastModified || Date.now(),
+        timestamp: file.lastModified || Date.now(),
         number,
         contactName: "",
         location: odhadLokaceCisla(number),
-        durationSec: parsed?.durationSec || 1,
-        direction: parsed?.direction || "outgoing",
-        simName: parsed ? "Odorik VoIP" : "Import audia",
+        durationSec: 1,
+        direction: "outgoing",
+        simName: "Import audia",
         fileName: file.name,
         base64,
       });
@@ -478,8 +457,6 @@ export function HovoryView({
       setChyba(e instanceof Error ? e.message : String(e));
     }
   };
-
-  const maOdorik = jeOdorikNastaveny();
 
   const hlasky = (
     <>
@@ -493,11 +470,11 @@ export function HovoryView({
       {native ? (
         <>
           {chybiOpravneni ? (
-            <Button variant="brand" className="h-12" onClick={() => zkus(pozadejOpravneniHovoru().then(setStav))}>
+            <Button variant="brand" className="h-12" onClick={() => zkus(pozadejOpravneniHovoru().then(sladNahravani).then(setStav))}>
               <ShieldCheck /> Povolit oprávnění k nahrávání
             </Button>
           ) : null}
-          {stav && !stav.accessibilityEnabled ? (
+          {stav && !stav.program && !stav.accessibilityEnabled ? (
             <Button variant="secondary" className="h-12" onClick={() => zkus(otevriUsnadneni())}>
               <AlertCircle className="text-destructive" /> Zapnout Usnadnění pro nahrávání
             </Button>
@@ -516,33 +493,29 @@ export function HovoryView({
             }
           >
             <div className="flex flex-col">
-              <ToggleRow label="Nahrávat hovory z Vodafone" on={stav?.enabled ?? false} onToggle={() => zkus(nastavHlidaniHovoru(!stav?.enabled).then(setStav))} />
+              <ToggleRow label="Nahrávat hovory z Vodafone" on={stav?.enabled ?? false} onToggle={() => zkus(nastavNahravani(!stav?.enabled).then(setStav))} />
               <ToggleRow
                 label="I příchozí hovory"
                 hint="Jinak jen odchozí"
                 on={stav?.includeIncoming ?? false}
-                onToggle={() => zkus(nastavPrichoziHovory(!stav?.includeIncoming).then(setStav))}
+                onToggle={() => zkus(nastavPrichoziHovory(!stav?.includeIncoming).then(sladNahravani).then(setStav))}
               />
-              <ToggleRow
-                label="Hlasitý odposlech"
-                hint="Zapne reproduktor, aby byla slyšet i druhá strana"
-                on={stav?.autoSpeakerphone ?? true}
-                onToggle={() => zkus(nastavAutoReproduktor(!(stav?.autoSpeakerphone ?? true)).then(setStav))}
-              />
+              {stav?.program ? null : (
+                <ToggleRow
+                  label="Hlasitý odposlech"
+                  hint="Zapne reproduktor, aby byla slyšet i druhá strana"
+                  on={stav?.autoSpeakerphone ?? true}
+                  onToggle={() => zkus(nastavAutoReproduktor(!(stav?.autoSpeakerphone ?? true)).then(sladNahravani).then(setStav))}
+                />
+              )}
             </div>
-            <span className="text-xs font-medium text-muted-foreground">Zdroj zvuku</span>
-            <div className="-mt-1 flex flex-wrap gap-2">
-              {[
-                { id: "auto", label: "Automaticky" },
-                { id: "VOICE_COMMUNICATION", label: "Hovorový" },
-                { id: "MIC", label: "Mikrofon" },
-                { id: "VOICE_CALL", label: "Linka" },
-              ].map((src) => (
-                <Cip key={src.id} on={(stav?.audioSourceMode ?? "auto") === src.id} onClick={() => zkus(nastavZdrojZvuku(src.id).then(setStav))}>
-                  {src.label}
-                </Cip>
-              ))}
-            </div>
+            {stav ? (
+              <p className="text-sm text-muted-foreground">
+                {stav.program
+                  ? "Nahrává se přímo z linky: obě strany, i do sluchátek a bez reproduktoru."
+                  : "Program na nahrávání z linky neběží (po restartu telefonu se musí spustit znovu). Připoj telefon k počítači a spusť npm run hovory. Zatím se nahrává jen mikrofonem."}
+              </p>
+            ) : null}
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" className="h-11" disabled={testBezi || chybiOpravneni} onClick={() => void spustitTest()}>
                 <Mic /> {testBezi ? "Nahrávám…" : "Zkouška 4 s"}
@@ -568,27 +541,6 @@ export function HovoryView({
         <p className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground">Nahrávání hovorů z Vodafone SIM funguje jen v appce v telefonu.</p>
       )}
 
-      {maOdorik ? (
-        <form
-          className="flex gap-2 rounded-2xl border bg-card p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void zavolatVoip();
-          }}
-        >
-          <Input
-            type="tel"
-            value={voipCislo}
-            onChange={(e) => setVoipCislo(e.target.value)}
-            placeholder="Zavolat přes Odorik, +420…"
-            aria-label="Číslo pro volání přes Odorik"
-            className="h-11 text-base"
-          />
-          <Button type="submit" variant="brand" className="h-11 shrink-0 px-4" disabled={voipPrace || !voipCislo.trim()}>
-            <PhoneCall /> {voipPrace ? "Volám…" : "Zavolat"}
-          </Button>
-        </form>
-      ) : null}
       {hovory.length ? (
         <>
           <div className="flex gap-2">
@@ -677,12 +629,11 @@ export function HovoryView({
         </ul>
       )}
 
-      {!maOdorik || !maGeminiKlic ? (
+      {!maGeminiKlic ? (
         <button type="button" onClick={doNastaveni} className="flex min-h-14 items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left">
           <Sparkles className="size-5 shrink-0 text-brand" />
           <span className="flex-1 text-sm text-muted-foreground">
-            {[!maGeminiKlic && "přepisy a shrnutí (Gemini)", !maOdorik && "volání ve sluchátkách (Odorik)"].filter(Boolean).join(" a ").replace(/^./, (c) => c.toUpperCase())} se zapíná
-            v Nastavení
+            Přepisy a shrnutí (Gemini) se zapínají v Nastavení
           </span>
           <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
         </button>

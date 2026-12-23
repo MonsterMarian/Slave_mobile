@@ -473,59 +473,7 @@ public class CallRecorderPlugin extends Plugin {
     }
 
     /**
-     * Nativní HTTPS dotaz na Odorik.cz API v1 (obchází CORS omezení WebView).
-     */
-    @PluginMethod
-    public void odorikRequest(PluginCall call) {
-        String method = call.getString("method", "GET");
-        String path = call.getString("path", "");
-        String query = call.getString("query", "");
-        if (path == null || !path.startsWith("/")) {
-            call.reject("Neplatná cesta Odorik API");
-            return;
-        }
-        new Thread(() -> {
-            java.net.HttpURLConnection conn = null;
-            try {
-                boolean isPost = "POST".equalsIgnoreCase(method);
-                String fullUrl = "https://www.odorik.cz/api/v1" + path + (!isPost && query != null && !query.isEmpty() ? "?" + query : "");
-                conn = (java.net.HttpURLConnection) new java.net.URL(fullUrl).openConnection();
-                conn.setRequestMethod(isPost ? "POST" : "GET");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(20000);
-                if (isPost) {
-                    conn.setDoOutput(true);
-                    conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
-                    byte[] body = (query == null ? "" : query).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    try (java.io.OutputStream out = conn.getOutputStream()) {
-                        out.write(body);
-                    }
-                }
-                int status = conn.getResponseCode();
-                java.io.InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
-                String responseBody = "";
-                if (in != null) {
-                    try (java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
-                        byte[] buf = new byte[4096];
-                        int n;
-                        while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
-                        responseBody = baos.toString(java.nio.charset.StandardCharsets.UTF_8.name());
-                    }
-                }
-                JSObject ret = new JSObject();
-                ret.put("status", status);
-                ret.put("body", responseBody);
-                call.resolve(ret);
-            } catch (Throwable t) {
-                call.reject("Odorik API chyba: " + t.getMessage());
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
-        }, "SlaveOdorikHttp").start();
-    }
-
-    /**
-     * Importuje externí audio soubor (např. MP3/WAV z Odoriku nebo systémového nahrávání)
+     * Importuje externí audio soubor (např. MP3/WAV ze systémového nahrávání)
      * do úložiště hovorů, aby šel přehrát v timeline a přepsat přes Gemini AI.
      */
     @PluginMethod
@@ -538,7 +486,7 @@ public class CallRecorderPlugin extends Plugin {
         String location = call.getString("location", "");
         int durationSec = Math.max(1, call.getInt("durationSec", 1));
         String direction = call.getString("direction", "outgoing");
-        String simName = call.getString("simName", "Odorik VoIP");
+        String simName = call.getString("simName", "Import audia");
         String fileName = call.getString("fileName", id + ".mp3");
         String base64 = call.getString("base64", "");
 

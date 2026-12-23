@@ -56,7 +56,6 @@ export interface StavHovoru {
   recording: boolean;
   includeIncoming: boolean;
   autoSpeakerphone?: boolean;
-  audioSourceMode?: string;
   accessibilityEnabled: boolean;
   permissions: {
     audio: boolean;
@@ -83,7 +82,6 @@ interface CallRecorderPluginApi {
   setMonitoring(opts: { enabled: boolean }): Promise<StavHovoru>;
   setIncludeIncoming(opts: { enabled: boolean }): Promise<StavHovoru>;
   setAutoSpeakerphone(opts: { enabled: boolean }): Promise<StavHovoru>;
-  setAudioSourceMode(opts: { mode: string }): Promise<StavHovoru>;
   listCalls(): Promise<{ calls: HovorZaznam[] }>;
   playCall(opts: { id: string }): Promise<StavPrehravani>;
   seekTo(opts: { positionMs: number }): Promise<StavPrehravani | void>;
@@ -103,7 +101,6 @@ interface CallRecorderPluginApi {
   }): Promise<{ updated: boolean }>;
   readCallAudioBase64(opts: { id: string }): Promise<{ base64: string; fileName: string; mimeType: string; fileSize: number }>;
   shareCall(opts: { id: string; text?: string }): Promise<void>;
-  odorikRequest(opts: { method: "GET" | "POST"; path: string; query: string }): Promise<{ status: number; body: string }>;
   importCallAudio(opts: {
     id: string;
     timestamp: number;
@@ -444,11 +441,6 @@ export async function nastavAutoReproduktor(enabled: boolean): Promise<StavHovor
   return CallRecorder.setAutoSpeakerphone({ enabled });
 }
 
-export async function nastavZdrojZvuku(mode: string): Promise<StavHovoru> {
-  if (!isNative()) return WEB_STATUS;
-  return CallRecorder.setAudioSourceMode({ mode });
-}
-
 export async function nactiHovory(): Promise<HovorZaznam[]> {
   if (!isNative()) return [];
   const { calls } = await CallRecorder.listCalls();
@@ -508,26 +500,6 @@ export async function sdilejHovor(h: HovorZaznam): Promise<void> {
   if (typeof navigator !== "undefined" && navigator.share) {
     await navigator.share({ title: `Hovor – ${h.contactName || h.number}`, text });
   }
-}
-
-export async function odorikDotaz(
-  method: "GET" | "POST",
-  path: string,
-  params: Record<string, string>,
-): Promise<{ status: number; body: string }> {
-  const query = new URLSearchParams(params).toString();
-  if (isNative()) {
-    return CallRecorder.odorikRequest({ method, path, query });
-  }
-  const url =
-    method === "GET" && query
-      ? `https://www.odorik.cz/api/v1${path}?${query}`
-      : `https://www.odorik.cz/api/v1${path}`;
-  const res = await fetch(url, {
-    method,
-    ...(method === "POST" ? { headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: query } : {}),
-  });
-  return { status: res.status, body: await res.text() };
 }
 
 export async function importujAudioHovoru(opts: {

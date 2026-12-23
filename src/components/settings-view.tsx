@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { PhoneCall, RefreshCw, Sparkles } from "lucide-react";
+import { RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sbalena } from "@/components/ui/casti";
@@ -15,7 +15,6 @@ import {
   pouzivatGeminiAudio,
   ulozGeminiKlic,
 } from "@/lib/gemini-hovory";
-import { jeOdorikNastaveny, nactiOdorik, ulozOdorik, ziskejKreditOdorik } from "@/lib/odorik";
 import { cesky, klient, prihlasenJako } from "@/lib/supabase";
 import { obnovSync, odebirej, stavSync, zapomenSync } from "@/lib/sync";
 import { getServerTheme, getTheme, setTheme, subscribeTheme } from "@/lib/theme";
@@ -217,79 +216,6 @@ function GeminiCard() {
   );
 }
 
-function OdorikCard() {
-  const [user, setUser] = React.useState("");
-  const [password, setPassword] = React.useState("");
-  const [line, setLine] = React.useState("");
-  const [caller, setCaller] = React.useState("");
-  const [ulozeno, setUlozeno] = React.useState(() => jeOdorikNastaveny());
-  const [zprava, setZprava] = React.useState("");
-  const [chyba, setChyba] = React.useState("");
-  const [prace, setPrace] = React.useState(false);
-
-  React.useEffect(() => {
-    const cfg = nactiOdorik();
-    setUser(cfg.user);
-    setPassword(cfg.password);
-    setLine(cfg.line);
-    setCaller(cfg.caller);
-  }, []);
-
-  const ulozit = () => {
-    ulozOdorik({ user, password, line, caller });
-    setUlozeno(jeOdorikNastaveny());
-    setChyba("");
-    setZprava(user.trim() ? "Odorik VoIP nastavení uloženo." : "Odorik nastavení smazáno.");
-  };
-
-  const overit = async () => {
-    setPrace(true);
-    setChyba("");
-    setZprava("");
-    try {
-      const cfg = { user: user.trim(), password: password.trim(), line: line.trim(), caller: caller.trim() };
-      const kredit = await ziskejKreditOdorik(cfg);
-      ulozOdorik(cfg);
-      setUlozeno(jeOdorikNastaveny());
-      setZprava(`Připojeno k Odorik.cz · Kredit: ${kredit}`);
-    } catch (e) {
-      setChyba(e instanceof Error ? e.message : String(e));
-    } finally {
-      setPrace(false);
-    }
-  };
-
-  return (
-    <Sbalena icon={PhoneCall} nadpis="Volání přes Odorik" stav={ulozeno ? "Účet uložený · nahrává i ve sluchátkách" : "Nenastaveno · nahrává i ve sluchátkách"}>
-        <p className="text-sm text-muted-foreground">
-          Volaný uvidí tvoje Vodafone číslo a nahrají se čistě obě strany, i když máš Bluetooth sluchátka.
-        </p>
-        <Field label="Odorik ID uživatele (API user)" htmlFor="od-user">
-          <Input id="od-user" value={user} onChange={(e) => setUser(e.target.value)} placeholder="např. 123456" className="h-11" />
-        </Field>
-        <Field label="API heslo" htmlFor="od-pass">
-          <Input id="od-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" className="h-11" />
-        </Field>
-        <Field label="Tvoje Vodafone číslo (pro callback)" htmlFor="od-caller">
-          <Input id="od-caller" type="tel" value={caller} onChange={(e) => setCaller(e.target.value)} placeholder="+420 777 …" className="h-11" />
-        </Field>
-        <Field label="Číslo linky Odorik (nepovinné)" htmlFor="od-line">
-          <Input id="od-line" value={line} onChange={(e) => setLine(e.target.value)} placeholder="např. 654321" className="h-11" />
-        </Field>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="brand" className="h-11" onClick={ulozit}>
-            Uložit
-          </Button>
-          <Button variant="outline" className="h-11" disabled={prace || !user.trim() || !password.trim()} onClick={() => void overit()}>
-            {prace ? "Ověřuji…" : "Ověřit účet & kredit"}
-          </Button>
-        </div>
-        {zprava ? <p className="text-sm text-brand">{zprava}</p> : null}
-        {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
-    </Sbalena>
-  );
-}
-
 export function SettingsView() {
   const theme = React.useSyncExternalStore(subscribeTheme, getTheme, getServerTheme);
 
@@ -300,7 +226,6 @@ export function SettingsView() {
       </div>
       <SyncCard />
       <GeminiCard />
-      <OdorikCard />
     </div>
   );
 }

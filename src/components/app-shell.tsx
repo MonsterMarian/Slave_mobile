@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SettingsView } from "@/components/settings-view";
 import { TabulkyView } from "@/components/tabulky-view";
 import { nactiHovory, odebirejHovory, synchronizujTabulkuHovoru } from "@/lib/hovory";
+import { sladNahravani } from "@/lib/hovory-program";
 import { markBootSucceeded, startAutoUpdate } from "@/lib/live-update";
 import { hideSplash, isNative, registerBackButton, syncStatusBar, zavriDialog } from "@/lib/native";
 import { spustSync } from "@/lib/sync";
@@ -58,7 +59,15 @@ function useNativeShell(onBack: () => boolean) {
     const stopSync = spustSync();
     const stopUpdates = startAutoUpdate();
     let stopHovory = () => {};
+    // Program na nahrávání se mohl spustit nebo skončit, když appka nebyla vidět.
+    const slad = () => {
+      if (document.visibilityState !== "visible") return;
+      void sladNahravani().catch((e) => console.error("Předání nahrávání selhalo:", e));
+    };
+    localStorage.removeItem("slave:odorik"); // zrušené volání přes Odorik tu mělo uložené heslo
     if (isNative()) {
+      slad();
+      document.addEventListener("visibilitychange", slad);
       void nactiHovory().then((list) => {
         if (list.length > 0) synchronizujTabulkuHovoru(list);
       });
@@ -72,6 +81,7 @@ function useNativeShell(onBack: () => boolean) {
       stopSync();
       stopUpdates();
       stopHovory();
+      document.removeEventListener("visibilitychange", slad);
     };
   }, []);
 
