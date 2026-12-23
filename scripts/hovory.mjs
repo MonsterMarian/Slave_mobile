@@ -98,7 +98,8 @@ if (prikaz === "stav") {
       console.error("Program se nespustil.");
       process.exit(1);
     }
-    adb("shell", "input keyevent KEYCODE_HOME; sleep 1; am start -n cz.slave.mobil/.MainActivity"); // appka při návratu přestane nahrávat mikrofonem
+    // Appka při návratu přestane nahrávat mikrofonem. Zamčený telefon po restartu ji otevřít nedovolí, převezme to při otevření.
+    adb("shell", "input keyevent KEYCODE_HOME; sleep 1; am start -n cz.slave.mobil/.MainActivity >/dev/null 2>&1 || true");
     console.log("Program běží. Kabel můžeš odpojit. Po restartu telefonu ho spustí počítač, až telefon připojíš.");
   }
 }

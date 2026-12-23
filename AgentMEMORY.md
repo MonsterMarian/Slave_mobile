@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-12-24 00:05
+Aktualizováno: 2026-12-24 00:10
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -88,6 +88,8 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - V localStorage telefonu zůstal mrtvý klíč `slave:accent` z testu výběru barev (nic ho nečte).
 
 ## Rozhodnutí a poznámky
+- 2026-12-24 — Po restartu je telefon do odemknutí zamčený: appku (am start) ani `run-as` nejde použít. Program nahrává, doručí
+  do appky až po odemknutí; předání appce proběhne při jejím otevření (prefs `monitoring_enabled` přežije restart).
 - 2026-12-23 — Samospouštění nahrávání z linky v APK (bez PC po restartu) se NEDĚLÁ: vyžadovalo by dát appce systémová práva. Místo toho úloha „Slave hovory" v PC program spustí po připojení kabelem; bez PC appka nahrává mikrofonem.
 - 2026-12-23 — Hovory: appka sama druhou stranu z linky nedostane (VOICE_CALL chce CAPTURE_AUDIO_OUTPUT), UNPROCESSED dává při hovoru
   samé nuly (4 nahrávky ze 17. 12. jsou ticho). Program ukládá do dat appky přes `run-as` = jen debug APK. Nahrává vždy jeden:
@@ -128,7 +130,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   (to dávalo tyrkysovou a zelenavé pozadí). Ikony/splash přes `npm run android:assets`.
 
 ## Log (posledních ~30)
-- 2026-12-24 00:05 — „ano, ať to počítač spustí sám“ → `hovory.mjs hlidej` + úloha Windows po přihlášení; ověřeno ukončením programu (znovu běží do ~20 s). Restart telefonu nevyzkoušený.
+- 2026-12-24 00:05 — „ano, ať to počítač spustí sám“ → `hovory.mjs hlidej` + úloha Windows po přihlášení; ověřeno ukončením programu (znovu běží do ~20 s). Restart telefonu ověřen 2026-12-24: program běžel ~1,5 min po restartu, ještě před odemknutím.
 - 2026-12-23 23:59 — „dej to do APK, ať to vždy funguje“ → odmítnuto (systémová práva pro appku), změny ze zkoušení vráceny, program znovu spuštěn.
 - 2026-12-23 23:47 — „oprav nahrávání hovorů, udělej na to program, Odorik nepoužívat“ → program z linky, předávání appka/program, Odorik pryč, OTA 2026.12.23.22.41.
 - 2026-12-23 23:28 — „Připojeno, instaluj“ → telefon už má APK 2026.12.21.1549 z JINÉHO počítače (debug podpis 27e732e5…), se všemi nativními částmi. `Slave.apk` odsud (podpis 13a69039…) přes ni NEJDE nainstalovat a odinstalace = ztráta dat. Web dodala OTA 2026.12.23.21.17, na telefonu ověřeno: Aktivita, Hovory, Kalendář. Appku nezabíjet přes force-stop (hlídání hovorů).

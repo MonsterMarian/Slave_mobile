@@ -83,13 +83,17 @@ public final class HovoryProgram {
     private static void hlidej(Context ctx) throws InterruptedException {
         boolean zvonilo = false;
         SubscriptionInfo sim = null;
+        String posledniSim = "";
         for (long kolo = 0; ; kolo++) {
             try {
                 // Po restartu telefonu jsou data appky zamčená až do odemknutí, nahrávka počká a doručí se tady.
                 if (kolo % 60 == 59) dorucVse();
                 if (sim == null || kolo % 60 == 0) {
                     SubscriptionInfo nova = najdiVodafone(ctx);
-                    if ((nova == null) != (sim == null) || kolo == 0) log(nova == null ? "SIM Vodafone nenalezena" : "SIM: " + nova.getCarrierName());
+                    // po startu telefonu se SIM chvíli jmenuje "Pouze tísňová volání", než se přihlásí do sítě
+                    String popis = nova == null ? "SIM Vodafone nenalezena" : "SIM: " + nova.getCarrierName();
+                    if (!popis.equals(posledniSim)) log(popis);
+                    posledniSim = popis;
                     sim = nova;
                 }
                 if (sim != null) {
