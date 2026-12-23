@@ -279,7 +279,7 @@ public class CallMonitorService extends Service {
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(callStartedAtMs));
         File outFile = new File(CallStorage.getRecordingsDir(this), "call_" + stamp + ".wav");
         startForegroundCompat(true);
-        boolean started = recorder.start(outFile, CallStorage.getAudioSourceMode(this));
+        boolean started = recorder.start(outFile);
         if (!started) {
             startForegroundCompat(false);
             return;

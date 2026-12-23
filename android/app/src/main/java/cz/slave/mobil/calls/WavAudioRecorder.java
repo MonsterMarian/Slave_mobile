@@ -6,7 +6,6 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.NoiseSuppressor;
-import android.os.Build;
 import android.util.Log;
 
 import java.io.File;
@@ -19,9 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Nahrává zvuk do WAV (16 kHz, 16-bit mono PCM).
- * Používá UNPROCESSED / MIC bez hardwarového rušení ozvěny (AEC), aby nebyla
- * potlačená druhá strana hovoru, a po skončení nahrávky provede dynamické
- * zesílení tichých pasáží (AGC), takže jsou zřetelně slyšet oba mluvčí.
+ * Záloha, když neběží program z linky (telefon/HovoryProgram.java): bere mikrofon, druhou stranu jen
+ * z reproduktoru. Po skončení zesílí tiché pasáže (AGC), aby byla druhá strana slyšet.
  */
 public final class WavAudioRecorder {
     private static final String TAG = "WavAudioRecorder";
@@ -58,18 +56,14 @@ public final class WavAudioRecorder {
         return recording.get();
     }
 
-    public synchronized boolean start(File targetFile) {
-        return start(targetFile, "auto");
-    }
-
     @SuppressLint("MissingPermission")
-    public synchronized boolean start(File targetFile, String preferredMode) {
+    public synchronized boolean start(File targetFile) {
         if (recording.get()) return false;
         int minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT);
         if (minBuf <= 0) minBuf = SAMPLE_RATE * 2;
         int bufferSize = Math.max(minBuf * 2, SAMPLE_RATE);
 
-        List<int[]> candidates = buildCandidates(preferredMode);
+        List<int[]> candidates = buildCandidates();
         AudioRecord candidate = null;
         String pickedName = "MIC";
         for (int[] pair : candidates) {
@@ -147,18 +141,9 @@ public final class WavAudioRecorder {
         }
     }
 
-    private static List<int[]> buildCandidates(String mode) {
+    private static List<int[]> buildCandidates() {
         List<int[]> list = new ArrayList<>();
-        String m = mode == null ? "auto" : mode;
-        if ("VOICE_CALL".equals(m)) {
-            list.add(new int[] { MediaRecorder.AudioSource.VOICE_CALL });
-        } else if ("MIC".equals(m)) {
-            list.add(new int[] { MediaRecorder.AudioSource.MIC });
-        } else if ("UNPROCESSED".equals(m) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            list.add(new int[] { MediaRecorder.AudioSource.UNPROCESSED });
-        } else if ("VOICE_COMMUNICATION".equals(m)) {
-            list.add(new int[] { MediaRecorder.AudioSource.VOICE_COMMUNICATION });
-        }
+        // UNPROCESSED ani VOICE_CALL sem nepatří: první dává při hovoru samé nuly, druhý appka nesmí.
         // Android 10–15: VOICE_RECOGNITION je jediný zdroj, který AudioFlinger při aktivním hovoru
         // s AccessibilityService neztlumí na samé nuly. V kombinaci s auto-reproduktorem a AGC zachytí obě strany.
         list.add(new int[] { MediaRecorder.AudioSource.VOICE_RECOGNITION });
@@ -168,9 +153,7 @@ public final class WavAudioRecorder {
     }
 
     private static String sourceName(int src) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && src == MediaRecorder.AudioSource.UNPROCESSED) return "UNPROCESSED";
         switch (src) {
-            case MediaRecorder.AudioSource.VOICE_CALL: return "VOICE_CALL";
             case MediaRecorder.AudioSource.VOICE_RECOGNITION: return "VOICE_RECOGNITION";
             case MediaRecorder.AudioSource.VOICE_COMMUNICATION: return "VOICE_COMMUNICATION";
             case MediaRecorder.AudioSource.MIC: return "MIC";

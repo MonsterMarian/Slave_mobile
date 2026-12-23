@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-12-24 00:10
+Aktualizováno: 2026-12-24 00:14
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -38,7 +38,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   VOICE_CALL), spouští `scripts/hovory.mjs`. Ověřeno skutečným hovorem na Vodafone: protistrana čistě bez reproduktoru, přepis,
   číslo, jméno. Obě strany v nahrávce potvrdil uživatel poslechem; příchozí hovor a vytažení kabelu nevyzkoušené. Odorik odstraněný celý (web, plugin, Supabase funkce v repu).
 - 2026-12-23 — Nový vzhled všech obrazovek + oprava chyb (OTA 2026.12.23.21.17). Velký nadpis v hlavičce (`NADPIS` v app-shell), karty místo
-  tabulky v Hovorech, nahrávání / Gemini / Odorik ve sbalených kartách, hlavní akce plovoucím tlačítkem; společné díly
+  tabulky v Hovorech, nahrávání / Gemini ve sbalených kartách, hlavní akce plovoucím tlačítkem; společné díly
   `ui/casti.tsx`. Ověřeno v headless Chromu (390×844, tmavý i světlý) s falešným mostem Capacitoru a falešnou databází;
   v telefonu NEOVĚŘENO (nebyl připojený).
 - 2026-12-21 — Aktivita v3: hodnocení času Kvalitní / Hudba / Neutrální / Waste (`KVALITA_VIDEA`, `KVALITA_KATEGORIE`,
@@ -130,6 +130,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   (to dávalo tyrkysovou a zelenavé pozadí). Ikony/splash přes `npm run android:assets`.
 
 ## Log (posledních ~30)
+- 2026-12-24 00:14 — „ukliď kód i data“ → v telefonu smazány 4 tiché hovory ze 17. 12. (ověřeno: samé nuly), 2 zkušební záznamy a osiřelý WAV; z Javy pryč volba zdroje zvuku (UNPROCESSED). Nativní změna se do telefonu dostane až s APK.
 - 2026-12-24 00:05 — „ano, ať to počítač spustí sám“ → `hovory.mjs hlidej` + úloha Windows po přihlášení; ověřeno ukončením programu (znovu běží do ~20 s). Restart telefonu ověřen 2026-12-24: program běžel ~1,5 min po restartu, ještě před odemknutím.
 - 2026-12-23 23:59 — „dej to do APK, ať to vždy funguje“ → odmítnuto (systémová práva pro appku), změny ze zkoušení vráceny, program znovu spuštěn.
 - 2026-12-23 23:47 — „oprav nahrávání hovorů, udělej na to program, Odorik nepoužívat“ → program z linky, předávání appka/program, Odorik pryč, OTA 2026.12.23.22.41.

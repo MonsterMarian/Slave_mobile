@@ -28,7 +28,6 @@ public final class CallStorage {
     private static final String KEY_ENABLED = "monitoring_enabled";
     private static final String KEY_INCLUDE_INCOMING = "include_incoming";
     private static final String KEY_AUTO_SPEAKER = "auto_speakerphone";
-    private static final String KEY_AUDIO_SOURCE = "audio_source_mode";
     private static final String DIR_NAME = "call_recordings";
     private static final String INDEX_FILE = "calls.json";
 
@@ -81,14 +80,6 @@ public final class CallStorage {
 
     public static void setAutoSpeakerphone(Context ctx, boolean enabled) {
         prefs(ctx).edit().putBoolean(KEY_AUTO_SPEAKER, enabled).apply();
-    }
-
-    public static String getAudioSourceMode(Context ctx) {
-        return prefs(ctx).getString(KEY_AUDIO_SOURCE, "auto");
-    }
-
-    public static void setAudioSourceMode(Context ctx, String mode) {
-        prefs(ctx).edit().putString(KEY_AUDIO_SOURCE, mode == null || mode.isEmpty() ? "auto" : mode).apply();
     }
 
     private static SharedPreferences prefs(Context ctx) {

@@ -131,7 +131,6 @@ public class CallRecorderPlugin extends Plugin {
         ret.put("recording", CallMonitorService.isCurrentlyRecording() || (testRecorder != null && testRecorder.isRecording()));
         ret.put("includeIncoming", CallStorage.isIncludeIncoming(ctx));
         ret.put("autoSpeakerphone", CallStorage.isAutoSpeakerphone(ctx));
-        ret.put("audioSourceMode", CallStorage.getAudioSourceMode(ctx));
         ret.put("accessibilityEnabled", CallAccessibilityService.isEnabled(ctx));
         ret.put("permissions", perms);
         ret.put("vodafoneSim", simObj);
@@ -192,13 +191,6 @@ public class CallRecorderPlugin extends Plugin {
     public void setAutoSpeakerphone(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
         CallStorage.setAutoSpeakerphone(getContext(), enabled);
-        getStatus(call);
-    }
-
-    @PluginMethod
-    public void setAudioSourceMode(PluginCall call) {
-        String mode = call.getString("mode", "auto");
-        CallStorage.setAudioSourceMode(getContext(), mode);
         getStatus(call);
     }
 
