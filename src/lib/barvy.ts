@@ -20,7 +20,7 @@ export const AKCENT: { tmava: Varianta; svetla: Varianta } = {
 /** Povrchy appky, na kterých akcent stojí (globals.css: --background, --card). */
 export const POVRCHY = {
   tmava: ["#09090B", "#18181B"],
-  svetla: ["#FDFDFD", "#FFFFFF"],
+  svetla: ["#F4F4F6", "#FFFFFF"],
 };
 
 function svetlost(hex: string): number {

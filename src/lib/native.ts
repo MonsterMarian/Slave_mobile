@@ -45,7 +45,7 @@ export async function syncStatusBar(dark: boolean): Promise<void> {
   if (!isNative()) return;
   try {
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
-    await StatusBar.setBackgroundColor({ color: dark ? "#09090B" : "#FDFDFD" });
+    await StatusBar.setBackgroundColor({ color: dark ? "#09090B" : "#F4F4F6" });
   } catch {
     // starší Android bez podpory barvy lišty
   }

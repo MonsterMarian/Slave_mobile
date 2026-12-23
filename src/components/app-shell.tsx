@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Activity, CalendarDays, Globe, Phone, Send, Settings, Sheet } from "lucide-react";
+import { Activity, ArrowLeft, CalendarDays, Globe, Phone, Send, Settings, Sheet } from "lucide-react";
 import { AktivitaView } from "@/components/aktivita-view";
 import { HovoryView } from "@/components/hovory-view";
 import { KalendarView } from "@/components/kalendar-view";
@@ -29,6 +29,16 @@ const NAV: { id: Tab; label: string; icon: typeof Settings }[] = [
   { id: "taby", label: "Taby", icon: Globe },
   { id: "prikaz", label: "Příkaz", icon: Send },
 ];
+
+const NADPIS: Record<Tab, string> = {
+  kalendar: "Kalendář",
+  tabulky: "Tabulky",
+  hovory: "Hovory",
+  aktivita: "Aktivita",
+  taby: "Taby z Kiwi",
+  prikaz: "Příkaz pro PC",
+  nastaveni: "Nastavení",
+};
 
 /**
  * Nativní chování appky: schování splash screenu po prvním vykreslení,
@@ -80,16 +90,19 @@ export function AppShell() {
   const [tabulka, setTabulka] = React.useState<string | null>(null);
   const [native, setNative] = React.useState(false);
 
+  const vNastaveni = tab === "nastaveni";
+  // Editor tabulky má vlastní záhlaví a potřebuje každý řádek.
+  const vEditoru = tab === "tabulky" && tabulka !== null;
   const zNastaveni = () => setTab(odkud);
   const doNastaveni = () => {
-    if (tab === "nastaveni") return zNastaveni();
+    if (vNastaveni) return;
     setOdkud(tab);
     setTab("nastaveni");
   };
 
   useNativeShell(() => {
     if (zavriDialog()) return true;
-    if (tab === "nastaveni") zNastaveni();
+    if (vNastaveni) zNastaveni();
     else if (tab === "tabulky" && tabulka) setTabulka(null);
     else if (tab !== "kalendar") setTab("kalendar");
     else return false;
@@ -100,29 +113,36 @@ export function AppShell() {
   return (
     // h-dvh: lišty stojí, roluje jen obsah záložky (editor tabulky má vlastní posuv).
     <div className={cn("flex h-dvh flex-col", native && "select-none")}>
-      <header className="mw-safe-top mw-safe-x border-b bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-2xl items-center gap-3 px-4">
-          {/* Wordmark slashunderscore: „/_" v akcentu, logo je jen na ikoně a splashi. */}
-          <span className="flex-1 text-lg font-semibold tracking-tight" aria-label="Slave">
-            S<span className="text-brand">/_</span>ave
-          </span>
-          <Button
-            variant="ghost"
-            className={cn("-mr-2 size-11", tab === "nastaveni" && "bg-brand-muted text-brand")}
-            aria-label="Nastavení"
-            aria-pressed={tab === "nastaveni"}
-            onClick={doNastaveni}
-          >
-            <Settings className="size-5" />
-          </Button>
-        </div>
-      </header>
+      {vEditoru ? null : (
+        <header className="mw-safe-top mw-safe-x">
+          <div className="mx-auto flex h-18 w-full max-w-2xl items-center gap-2 px-4">
+            {vNastaveni ? (
+              <Button variant="ghost" className="-ml-2 size-11" aria-label="Zpět" onClick={zNastaveni}>
+                <ArrowLeft className="!size-5" />
+              </Button>
+            ) : null}
+            <div className="flex min-w-0 flex-1 flex-col">
+              {/* Wordmark slashunderscore: „/_" v akcentu, logo je jen na ikoně a splashi. */}
+              <span className="text-xs font-semibold tracking-wide text-muted-foreground" aria-label="Slave">
+                S<span className="text-brand">/_</span>ave
+              </span>
+              <h1 className="truncate text-2xl font-bold leading-8 tracking-tight">{NADPIS[tab]}</h1>
+            </div>
+            {vNastaveni ? null : (
+              <Button variant="secondary" className="size-11 rounded-full" aria-label="Nastavení" onClick={doNastaveni}>
+                <Settings className="!size-5" />
+              </Button>
+            )}
+          </div>
+        </header>
+      )}
 
       <main className="mw-safe-x mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
         {tab === "tabulky" ? (
           <TabulkyView otevrena={tabulka} setOtevrena={setTabulka} />
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          // key: každá záložka začíná nahoře, ne tam, kam se odrolovala ta předchozí
+          <div key={tab} className="min-h-0 flex-1 overflow-y-auto">
             {tab === "kalendar" ? (
               <KalendarView />
             ) : tab === "hovory" ? (
@@ -140,13 +160,13 @@ export function AppShell() {
             ) : tab === "prikaz" ? (
               <PrikazyView doNastaveni={doNastaveni} />
             ) : (
-              <SettingsView onZpet={zNastaveni} />
+              <SettingsView />
             )}
           </div>
         )}
       </main>
 
-      <nav className="mw-safe-bottom mw-safe-x border-t bg-background/95 backdrop-blur">
+      <nav className="mw-safe-bottom mw-safe-x border-t bg-card">
         <div className="mx-auto flex w-full max-w-2xl">
           {NAV.map(({ id, label, icon: Icon }) => {
             const on = tab === id;
@@ -160,14 +180,14 @@ export function AppShell() {
                 }}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] transition-colors",
-                  on ? "text-foreground" : "text-muted-foreground",
+                  "flex min-h-14 min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-colors",
+                  on ? "text-brand" : "text-muted-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
-                    on && "bg-brand-muted text-brand",
+                    "flex h-8 w-13 items-center justify-center rounded-full transition-colors",
+                    on && "bg-brand-muted",
                   )}
                 >
                   <Icon className="size-5" />

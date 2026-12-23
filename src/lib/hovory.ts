@@ -4,7 +4,7 @@
  */
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { isNative } from "./native";
-import { naplanuj } from "./sync";
+import { upravMimoPohled } from "./sync";
 import { nactiTabulky, novyList, ulozTabulky, type List, type Tabulka } from "./tabulky";
 
 export type StavPrepisu = "pending" | "transcribing" | "done" | "error";
@@ -383,19 +383,22 @@ function stejneBunky(a: Record<string, string>, b: Record<string, string>): bool
  * Vrací true, pokud se tabulka skutečně změnila.
  */
 export function synchronizujTabulkuHovoru(hovory: HovorZaznam[]): boolean {
+  if (!zmeniTabulkuHovoru(hovory)) return false;
+  // Teprve teď se data čtou znovu: otevřený editor si před zápisem uložil, co měl rozepsané.
+  return upravMimoPohled("tabulky", () => ulozTabulky(zmeniTabulkuHovoru(hovory) ?? nactiTabulky()));
+}
+
+/** Tabulky s doplněnými hovory, nebo null, když se nic nemění. */
+function zmeniTabulkuHovoru(hovory: HovorZaznam[]): Tabulka[] | null {
   const vsechny = nactiTabulky();
   const idx = vsechny.findIndex((t) => t.id === HOVORY_TABULKA_ID);
   const existujici = idx >= 0 ? vsechny[idx] : undefined;
   const nova = sestavTabulkuHovoru(hovory, existujici);
 
   if (existujici && stejneBunky(existujici.listy[0]?.bunky ?? {}, nova.listy[0].bunky)) {
-    return false;
+    return null;
   }
-
-  const dalsi = idx >= 0 ? vsechny.map((t, i) => (i === idx ? nova : t)) : [nova, ...vsechny];
-  const ok = ulozTabulky(dalsi);
-  if (ok) naplanuj("tabulky");
-  return ok;
+  return idx >= 0 ? vsechny.map((t, i) => (i === idx ? nova : t)) : [nova, ...vsechny];
 }
 
 // --- Volání nativního pluginu (v prohlížeči vrací bezpečné výchozí hodnoty) ---

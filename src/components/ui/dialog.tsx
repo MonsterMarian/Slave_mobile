@@ -17,7 +17,7 @@ export function DialogContent({ className, children, ...props }: React.Component
       <DialogPrimitive.Content
         aria-describedby={undefined}
         className={cn(
-          "animate-in-up fixed inset-x-3 top-[calc(var(--mw-safe-top)+12px)] z-50 mx-auto flex max-h-[calc(100dvh-var(--mw-safe-top)-24px)] max-w-lg flex-col gap-4 overflow-y-auto rounded-xl border bg-card p-5 text-card-foreground shadow-lg",
+          "animate-in-up fixed inset-x-3 top-[calc(var(--mw-safe-top)+12px)] z-50 mx-auto flex max-h-[calc(100dvh-var(--mw-safe-top)-24px)] max-w-lg flex-col gap-4 overflow-y-auto rounded-2xl border bg-card p-5 text-card-foreground shadow-lg",
           className,
         )}
         {...props}
@@ -34,7 +34,7 @@ export function DialogContent({ className, children, ...props }: React.Component
 }
 
 export function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return <DialogPrimitive.Title className={cn("pr-10 text-base font-semibold tracking-tight", className)} {...props} />;
+  return <DialogPrimitive.Title className={cn("pr-10 text-lg font-semibold tracking-tight", className)} {...props} />;
 }
 
 export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, MapPin, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PlovouciTlacitko, Prazdno } from "@/components/ui/casti";
 import { Dialog, DialogContent, DialogFooter, DialogTitle, PotvrzeniDialog } from "@/components/ui/dialog";
 import { Field, Input, Textarea } from "@/components/ui/input";
-import { SwitchPill } from "@/components/ui/switch-pill";
+import { ToggleRow } from "@/components/ui/switch-pill";
 import {
   DNY_ZKR,
   klicDne,
@@ -15,13 +16,16 @@ import {
   popisCasu,
   popisDne,
   posunMesic,
+  posunZacatek,
   udalostiDne,
   ulozUdalosti,
   zkontroluj,
+  zKlice,
   type Udalost,
 } from "@/lib/udalosti";
 import { naplanuj, odebirej } from "@/lib/sync";
 import { noveId } from "@/lib/uloziste";
+import { useDnes } from "@/lib/use-dnes";
 import { cn } from "@/lib/utils";
 
 const prazdna = (den: string): Udalost => ({
@@ -69,22 +73,14 @@ function UdalostDialog({
         <Field label="Název" htmlFor="u-nazev">
           <Input id="u-nazev" value={u.nazev} onChange={(e) => zmen({ nazev: e.target.value })} className="h-11 text-base" />
         </Field>
-        <button
-          type="button"
-          aria-pressed={u.celyDen}
-          onClick={() => zmen({ celyDen: !u.celyDen, casOd: u.casOd || "09:00" })}
-          className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
-        >
-          <span className="text-sm font-medium">Celý den</span>
-          <SwitchPill on={u.celyDen} />
-        </button>
+        <ToggleRow label="Celý den" on={u.celyDen} onToggle={() => zmen({ celyDen: !u.celyDen, casOd: u.casOd || "09:00" })} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Od" htmlFor="u-od">
             <Input
               id="u-od"
               type="date"
               value={u.od}
-              onChange={(e) => zmen({ od: e.target.value, do: e.target.value > u.do ? e.target.value : u.do })}
+              onChange={(e) => setU(posunZacatek(u, e.target.value, u.casOd))}
               className="h-11 text-base"
             />
           </Field>
@@ -94,7 +90,7 @@ function UdalostDialog({
           {u.celyDen ? null : (
             <>
               <Field label="Čas od" htmlFor="u-cod">
-                <Input id="u-cod" type="time" value={u.casOd} onChange={(e) => zmen({ casOd: e.target.value })} className="h-11 text-base" />
+                <Input id="u-cod" type="time" value={u.casOd} onChange={(e) => setU(posunZacatek(u, u.od, e.target.value))} className="h-11 text-base" />
               </Field>
               <Field label="Čas do" htmlFor="u-cdo">
                 <Input id="u-cdo" type="time" value={u.casDo} onChange={(e) => zmen({ casDo: e.target.value })} className="h-11 text-base" />
@@ -135,17 +131,23 @@ function UdalostDialog({
 }
 
 export function KalendarView() {
-  const dnes = klicDne(new Date());
-  const [udalosti, setUdalosti] = React.useState<Udalost[]>([]);
-  const [vybrany, setVybrany] = React.useState(dnes);
+  const [udalosti, setUdalosti] = React.useState<Udalost[]>(nactiUdalosti);
+  const [vybrany, setVybrany] = React.useState(() => klicDne(new Date()));
   const [mesic, setMesic] = React.useState(() => ({ rok: new Date().getFullYear(), mesic: new Date().getMonth() }));
   const [upravit, setUpravit] = React.useState<Udalost | null>(null);
   const [chybaUlozeni, setChybaUlozeni] = React.useState(false);
 
-  React.useEffect(() => {
-    setUdalosti(nactiUdalosti());
-    return odebirej("udalosti", () => setUdalosti(nactiUdalosti()));
-  }, []);
+  const naMesic = (den: string) => {
+    const d = zKlice(den);
+    setMesic({ rok: d.getFullYear(), mesic: d.getMonth() });
+  };
+  const naDen = (den: string) => {
+    setVybrany(den);
+    naMesic(den);
+  };
+  const dnes = useDnes((novy, stary) => vybrany === stary && naDen(novy));
+
+  React.useEffect(() => odebirej("udalosti", () => setUdalosti(nactiUdalosti())), []);
 
   const zmenit = (dalsi: Udalost[]) => {
     setUdalosti(dalsi);
@@ -154,105 +156,94 @@ export function KalendarView() {
   };
 
   const dny = mrizkaMesice(mesic.rok, mesic.mesic);
-  const dneska = udalostiDne(udalosti, vybrany);
+  const vybraneho = udalostiDne(udalosti, vybrany);
+  const [rokDnes, mesicDnes] = dnes.split("-").map(Number);
+  const jinde = vybrany !== dnes || mesic.rok !== rokDnes || mesic.mesic !== mesicDnes - 1;
 
   return (
-    <div className="flex flex-col gap-3 px-3 py-3">
-      <div className="flex items-center gap-1">
-        <h1 className="flex-1 pl-1 text-lg font-semibold capitalize tracking-tight">
-          {MESICE[mesic.mesic]} {mesic.rok}
-        </h1>
-        <Button
-          variant="outline"
-          className="h-11 px-3"
-          onClick={() => {
-            const d = new Date();
-            setMesic({ rok: d.getFullYear(), mesic: d.getMonth() });
-            setVybrany(dnes);
-          }}
-        >
-          Dnes
-        </Button>
-        <Button variant="ghost" className="size-11" aria-label="Předchozí měsíc" onClick={() => setMesic(posunMesic(mesic.rok, mesic.mesic, -1))}>
-          <ChevronLeft className="size-5" />
-        </Button>
-        <Button variant="ghost" className="size-11" aria-label="Další měsíc" onClick={() => setMesic(posunMesic(mesic.rok, mesic.mesic, 1))}>
-          <ChevronRight className="size-5" />
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-7 text-center text-xs font-medium text-muted-foreground">
-        {DNY_ZKR.map((d) => (
-          <span key={d} className="py-1">
-            {d}
-          </span>
-        ))}
-      </div>
-      <div className="-mt-2 grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border">
-        {dny.map((d) => {
-          const k = klicDne(d);
-          const jeho = udalostiDne(udalosti, k);
-          const cizi = d.getMonth() !== mesic.mesic;
-          return (
-            <button
-              key={k}
-              type="button"
-              onClick={() => {
-                setVybrany(k);
-                if (cizi) setMesic({ rok: d.getFullYear(), mesic: d.getMonth() });
-              }}
-              aria-pressed={k === vybrany}
-              aria-label={`${popisDne(k)}, událostí ${jeho.length}`}
-              className={cn(
-                "flex h-14 min-w-0 flex-col items-center gap-1 bg-background pt-1.5",
-                cizi && "text-muted-foreground/60",
-                k === vybrany && "bg-brand-muted",
-              )}
-            >
-              <span
-                className={cn(
-                  "tabular flex size-7 items-center justify-center rounded-full text-sm",
-                  k === dnes && "bg-brand font-semibold text-brand-foreground",
-                )}
-              >
-                {d.getDate()}
-              </span>
-              <span className="flex h-1.5 items-center gap-0.5">
-                {jeho.slice(0, 3).map((u) => (
-                  <span key={u.id} className={cn("size-1.5 rounded-full", u.celyDen ? "bg-brand" : "bg-foreground/70")} />
-                ))}
-                {jeho.length > 3 ? <span className="text-[9px] leading-none text-muted-foreground">+</span> : null}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-1 flex items-center gap-2">
-        <h2 className="flex-1 pl-1 text-sm font-semibold first-letter:uppercase">{popisDne(vybrany)}</h2>
-        <Button variant="brand" className="h-11" onClick={() => setUpravit(prazdna(vybrany))}>
-          <Plus /> Přidat
-        </Button>
-      </div>
-      {chybaUlozeni ? <p className="text-sm text-destructive">Nepodařilo se uložit - úložiště telefonu je plné nebo zakázané.</p> : null}
-      {dneska.length === 0 ? (
-        <p className="px-1 py-4 text-center text-sm text-muted-foreground">Žádné události.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {dneska.map((u) => (
-            <li key={u.id}>
+    <div className="flex min-h-full flex-col gap-4 px-4 pb-4">
+      <section className="rounded-2xl border bg-card p-2 pb-3">
+        <div className="flex items-center">
+          <h2 className="flex-1 pl-2 text-base font-semibold first-letter:uppercase">
+            {MESICE[mesic.mesic]} <span className="font-normal text-muted-foreground">{mesic.rok}</span>
+          </h2>
+          {jinde ? (
+            <Button variant="ghost" className="h-11 px-3 text-brand" onClick={() => naDen(dnes)}>
+              Dnes
+            </Button>
+          ) : null}
+          <Button variant="ghost" className="size-11" aria-label="Předchozí měsíc" onClick={() => setMesic(posunMesic(mesic.rok, mesic.mesic, -1))}>
+            <ChevronLeft className="!size-5" />
+          </Button>
+          <Button variant="ghost" className="size-11" aria-label="Další měsíc" onClick={() => setMesic(posunMesic(mesic.rok, mesic.mesic, 1))}>
+            <ChevronRight className="!size-5" />
+          </Button>
+        </div>
+        <div className="grid grid-cols-7 text-center text-xs font-medium text-muted-foreground" aria-hidden>
+          {DNY_ZKR.map((d) => (
+            <span key={d} className="py-1.5">
+              {d}
+            </span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7">
+          {dny.map((d) => {
+            const k = klicDne(d);
+            const jeho = udalostiDne(udalosti, k);
+            const on = k === vybrany;
+            return (
               <button
+                key={k}
                 type="button"
-                onClick={() => setUpravit(u)}
-                className="flex min-h-14 w-full gap-3 rounded-xl border bg-card px-3 py-2.5 text-left"
+                onClick={() => naDen(k)}
+                aria-pressed={on}
+                aria-current={k === dnes ? "date" : undefined}
+                aria-label={`${popisDne(k)}, událostí ${jeho.length}`}
+                className={cn("flex h-12 min-w-0 flex-col items-center gap-0.5 pt-0.5", d.getMonth() !== mesic.mesic && "opacity-40")}
               >
-                <span className={cn("w-1 shrink-0 rounded-full", u.celyDen ? "bg-brand" : "bg-foreground/50")} />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-sm font-medium">{u.nazev}</span>
-                  <span className="text-xs text-muted-foreground">{popisCasu(u)}</span>
+                <span
+                  className={cn(
+                    "tabular flex size-9 items-center justify-center rounded-full text-[15px] transition-colors",
+                    k === dnes && "font-bold text-brand ring-1 ring-inset ring-brand",
+                    on && "bg-brand font-semibold text-brand-foreground",
+                  )}
+                >
+                  {d.getDate()}
+                </span>
+                <span className="flex h-1.5 items-center gap-0.5">
+                  {jeho.slice(0, 3).map((u) => (
+                    <span key={u.id} className={cn("size-1.5 rounded-full", u.celyDen ? "bg-brand" : "bg-muted-foreground")} />
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <h2 className="flex items-baseline gap-2 px-1 text-base font-semibold">
+        <span className="first-letter:uppercase">{popisDne(vybrany)}</span>
+        {vybrany === dnes ? <span className="text-sm font-medium text-brand">dnes</span> : null}
+      </h2>
+      {chybaUlozeni ? <p className="text-sm text-destructive">Nepodařilo se uložit - úložiště telefonu je plné nebo zakázané.</p> : null}
+      {vybraneho.length === 0 ? (
+        <Prazdno icon={CalendarDays} nadpis="Volný den" />
+      ) : (
+        <ul className="-mt-2 flex flex-col gap-2">
+          {vybraneho.map((u) => (
+            <li key={u.id}>
+              <button type="button" onClick={() => setUpravit(u)} className="flex min-h-16 w-full items-stretch gap-3 rounded-2xl border bg-card p-3 text-left">
+                <span className="tabular flex w-12 shrink-0 flex-col justify-center text-right text-sm font-semibold leading-tight">
+                  {u.celyDen ? "Celý den" : u.casOd}
+                  {!u.celyDen && u.casDo ? <span className="text-xs font-normal text-muted-foreground">{u.casDo}</span> : null}
+                </span>
+                <span className={cn("w-1 shrink-0 rounded-full", u.celyDen ? "bg-brand" : "bg-muted-foreground/60")} />
+                <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                  <span className="break-words text-[15px] font-semibold">{u.nazev}</span>
+                  {u.od !== u.do ? <span className="text-xs text-muted-foreground">{popisCasu(u)}</span> : null}
                   {u.misto ? (
-                    <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                      <MapPin className="size-3 shrink-0" /> {u.misto}
+                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <MapPin className="size-3 shrink-0" /> <span className="truncate">{u.misto}</span>
                     </span>
                   ) : null}
                   {u.poznamka ? <span className="line-clamp-2 whitespace-pre-line text-xs text-muted-foreground">{u.poznamka}</span> : null}
@@ -263,11 +254,16 @@ export function KalendarView() {
         </ul>
       )}
 
+      <PlovouciTlacitko onClick={() => setUpravit(prazdna(vybrany))}>Událost</PlovouciTlacitko>
+
       <UdalostDialog
         udalost={upravit}
         onZavrit={() => setUpravit(null)}
         onUlozit={(u) => {
-          zmenit(u.id ? udalosti.map((x) => (x.id === u.id ? u : x)) : [...udalosti, { ...u, id: noveId() }]);
+          // otevřenou událost mohla mezitím smazat synchronizace - úprava se neztratí, vrátí se do kalendáře
+          zmenit(udalosti.some((x) => x.id === u.id) ? udalosti.map((x) => (x.id === u.id ? u : x)) : [...udalosti, { ...u, id: u.id || noveId() }]);
+          setVybrany(u.od);
+          naMesic(u.od);
           setUpravit(null);
         }}
         onSmazat={(u) => {

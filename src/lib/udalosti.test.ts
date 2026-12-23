@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  posunZacatek,
   KALENDAR_KEY,
   klicDne,
   mrizkaMesice,
@@ -130,5 +131,20 @@ describe("úložiště kalendáře", () => {
     });
     expect(nactiUdalosti()).toEqual([]);
     expect(ulozUdalosti([u({})])).toBe(false);
+  });
+});
+
+describe("posunZacatek", () => {
+  const u = { id: "1", nazev: "x", od: "2026-12-23", do: "2026-12-23", celyDen: false, casOd: "09:00", casDo: "10:30", misto: "", poznamka: "" };
+  it("posune konec o stejně, i přes půlnoc", () => {
+    expect(posunZacatek(u, "2026-12-23", "14:00")).toMatchObject({ do: "2026-12-23", casDo: "15:30" });
+    expect(posunZacatek(u, "2026-12-23", "23:30")).toMatchObject({ do: "2026-12-24", casDo: "01:00" });
+  });
+  it("vícedenní celodenní zůstane stejně dlouhá, bez konce se nic nedomýšlí", () => {
+    expect(posunZacatek({ ...u, celyDen: true, do: "2026-12-26" }, "2026-12-30", "09:00")).toMatchObject({ do: "2027-01-02" });
+    expect(posunZacatek({ ...u, casDo: "" }, "2026-12-24", "14:00")).toMatchObject({ do: "2026-12-24", casDo: "" });
+  });
+  it("smazané datum nebo čas formulář neshodí", () => {
+    expect(posunZacatek(u, "", "09:00")).toMatchObject({ od: "", do: "2026-12-23" });
   });
 });

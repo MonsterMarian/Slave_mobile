@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, PhoneCall, RefreshCw, Sparkles } from "lucide-react";
+import { PhoneCall, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sbalena } from "@/components/ui/casti";
 import { Field, Input } from "@/components/ui/input";
-import { SwitchPill } from "@/components/ui/switch-pill";
+import { ToggleRow } from "@/components/ui/switch-pill";
 import { odhlasTelefon, prihlasTelefon } from "@/lib/aktivita";
 import {
   nactiGeminiKlic,
@@ -14,30 +15,13 @@ import {
   pouzivatGeminiAudio,
   ulozGeminiKlic,
 } from "@/lib/gemini-hovory";
-import { nactiOdorik, ulozOdorik, ziskejKreditOdorik } from "@/lib/odorik";
-import { klient, prihlasenJako } from "@/lib/supabase";
+import { jeOdorikNastaveny, nactiOdorik, ulozOdorik, ziskejKreditOdorik } from "@/lib/odorik";
+import { cesky, klient, prihlasenJako } from "@/lib/supabase";
 import { obnovSync, odebirej, stavSync, zapomenSync } from "@/lib/sync";
 import { getServerTheme, getTheme, setTheme, subscribeTheme } from "@/lib/theme";
 
 // shortcut: spojení s PC je v UI vypnuté (2026-11-03) - spárování (adresa, port, token, Vyzkoušet spojení)
 // a předčítání jsou v gitu v commitu b227d3c, vrátit, až uživatel řekne.
-
-function ToggleRow({ label, hint, on, onToggle }: { label: string; hint?: string; on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onToggle}
-      className="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left"
-    >
-      <span className="flex flex-col">
-        <span className="text-sm font-medium">{label}</span>
-        {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
-      </span>
-      <SwitchPill on={on} />
-    </button>
-  );
-}
 
 /** Supabase: společný projekt s MicroWins a BetterNotes + účet - stejný se přihlašuje PC v `pc/.env`. */
 function SyncCard() {
@@ -57,7 +41,7 @@ function SyncCard() {
     setZprava("");
     const { data, error } = await klient().auth.signInWithPassword({ email: email.trim(), password: heslo });
     setPrace(false);
-    if (error) return setZprava(`Přihlášení se nepovedlo: ${error.message}`);
+    if (error) return setZprava(`Přihlášení se nepovedlo: ${cesky(error.message)}`);
     void prihlasTelefon(email.trim(), heslo);
     setHeslo("");
     setKdo(data.user.email ?? email);
@@ -71,7 +55,7 @@ function SyncCard() {
     setZprava("");
     const { data, error } = await klient().auth.signUp({ email: email.trim(), password: heslo });
     setPrace(false);
-    if (error) return setZprava(`Účet se nepodařilo vytvořit: ${error.message}`);
+    if (error) return setZprava(`Účet se nepodařilo vytvořit: ${cesky(error.message)}`);
     if (!data.session) return setZprava("Účet je vytvořený. Potvrď ho odkazem v e-mailu a pak se tady přihlas.");
     void prihlasTelefon(email.trim(), heslo);
     setHeslo("");
@@ -81,7 +65,9 @@ function SyncCard() {
   };
 
   const odhlasit = async () => {
-    await klient().auth.signOut();
+    // Jen tady: bez „local" by to odhlásilo i MicroWins, BetterNotes a PC, účet mají společný.
+    const { error } = await klient().auth.signOut({ scope: "local" });
+    if (error) return setZprava(`Odhlášení se nepovedlo: ${cesky(error.message)}`);
     await odhlasTelefon();
     zapomenSync();
     setKdo(null);
@@ -91,9 +77,9 @@ function SyncCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Synchronizace s PC</CardTitle>
+        <CardTitle>Účet a synchronizace</CardTitle>
         <CardDescription>
-          Tabulky, kalendář a příkazy přes Supabase. Bez sítě appka funguje dál a změny pošle, až bude připojení.
+          Tabulky, kalendář a příkazy mezi telefonem a PC. Bez sítě appka funguje dál a změny pošle, až se připojí.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -104,7 +90,7 @@ function SyncCard() {
             </p>
             <p className="tabular text-xs text-muted-foreground">
               {stav.chyba
-                ? `Synchronizace selhala: ${stav.chyba}`
+                ? `Synchronizace selhala: ${cesky(stav.chyba)}`
                 : stav.posledni
                   ? `Synchronizováno ${new Date(stav.posledni).toLocaleTimeString("cs-CZ")}`
                   : "Čekám na první synchronizaci…"}
@@ -139,7 +125,7 @@ function SyncCard() {
             </p>
           </>
         )}
-        {zprava ? <p className="text-sm">{zprava}</p> : null}
+        {zprava ? <p role="status" className="text-sm">{zprava}</p> : null}
       </CardContent>
     </Card>
   );
@@ -147,6 +133,7 @@ function SyncCard() {
 
 function GeminiCard() {
   const [klic, setKlic] = React.useState("");
+  const [ulozeno, setUlozeno] = React.useState(() => Boolean(nactiGeminiKlic()));
   const [autoAudio, setAutoAudio] = React.useState(false);
   const [zprava, setZprava] = React.useState("");
   const [chyba, setChyba] = React.useState("");
@@ -160,6 +147,7 @@ function GeminiCard() {
   const ulozit = () => {
     const melKlic = Boolean(nactiGeminiKlic());
     ulozGeminiKlic(klic);
+    setUlozeno(Boolean(klic.trim()));
     if (!melKlic && klic.trim()) {
       nastavGeminiAudio(true);
       setAutoAudio(true);
@@ -176,6 +164,7 @@ function GeminiCard() {
       await overGeminiKlic(klic);
       const melKlic = Boolean(nactiGeminiKlic());
       ulozGeminiKlic(klic);
+      setUlozeno(true);
       if (!melKlic) {
         nastavGeminiAudio(true);
         setAutoAudio(true);
@@ -189,16 +178,10 @@ function GeminiCard() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Sparkles className="size-4 text-brand" /> Gemini AI (přepis a shrnutí)
-        </CardTitle>
-        <CardDescription>
-          Free API klíč z Google AI Studio. Umožní přesný přepis hovorů s rozlišením mluvčích (Já / Volaný), shrnutí do bodů a automatické úkoly do Kalendáře.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+    <Sbalena icon={Sparkles} nadpis="Gemini AI" stav={ulozeno ? "Klíč uložený · přepisy a shrnutí hovorů" : "Bez klíče · přepisy a shrnutí hovorů"}>
+        <p className="text-sm text-muted-foreground">
+          Zdarma klíč z Google AI Studio. Přepíše hovory s rozlišením mluvčích, shrne je a najde úkoly do Kalendáře.
+        </p>
         <Field label="Gemini API klíč" htmlFor="gemini-key">
           <Input
             id="gemini-key"
@@ -230,8 +213,7 @@ function GeminiCard() {
         />
         {zprava ? <p className="text-sm text-brand">{zprava}</p> : null}
         {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
-      </CardContent>
-    </Card>
+    </Sbalena>
   );
 }
 
@@ -240,6 +222,7 @@ function OdorikCard() {
   const [password, setPassword] = React.useState("");
   const [line, setLine] = React.useState("");
   const [caller, setCaller] = React.useState("");
+  const [ulozeno, setUlozeno] = React.useState(() => jeOdorikNastaveny());
   const [zprava, setZprava] = React.useState("");
   const [chyba, setChyba] = React.useState("");
   const [prace, setPrace] = React.useState(false);
@@ -254,6 +237,7 @@ function OdorikCard() {
 
   const ulozit = () => {
     ulozOdorik({ user, password, line, caller });
+    setUlozeno(jeOdorikNastaveny());
     setChyba("");
     setZprava(user.trim() ? "Odorik VoIP nastavení uloženo." : "Odorik nastavení smazáno.");
   };
@@ -266,6 +250,7 @@ function OdorikCard() {
       const cfg = { user: user.trim(), password: password.trim(), line: line.trim(), caller: caller.trim() };
       const kredit = await ziskejKreditOdorik(cfg);
       ulozOdorik(cfg);
+      setUlozeno(jeOdorikNastaveny());
       setZprava(`Připojeno k Odorik.cz · Kredit: ${kredit}`);
     } catch (e) {
       setChyba(e instanceof Error ? e.message : String(e));
@@ -275,16 +260,10 @@ function OdorikCard() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <PhoneCall className="size-4 text-brand" /> VoIP Odorik.cz (nahrávání i ve sluchátkách)
-        </CardTitle>
-        <CardDescription>
-          Volání přes Odorik callback zobrazí tvoje Vodafone číslo (CLIP) a nahrává obě strany čistě ze serveru i v Bluetooth sluchátkách.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+    <Sbalena icon={PhoneCall} nadpis="Volání přes Odorik" stav={ulozeno ? "Účet uložený · nahrává i ve sluchátkách" : "Nenastaveno · nahrává i ve sluchátkách"}>
+        <p className="text-sm text-muted-foreground">
+          Volaný uvidí tvoje Vodafone číslo a nahrají se čistě obě strany, i když máš Bluetooth sluchátka.
+        </p>
         <Field label="Odorik ID uživatele (API user)" htmlFor="od-user">
           <Input id="od-user" value={user} onChange={(e) => setUser(e.target.value)} placeholder="např. 123456" className="h-11" />
         </Field>
@@ -307,39 +286,21 @@ function OdorikCard() {
         </div>
         {zprava ? <p className="text-sm text-brand">{zprava}</p> : null}
         {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
-      </CardContent>
-    </Card>
+    </Sbalena>
   );
 }
 
-export function SettingsView({ onZpet }: { onZpet: () => void }) {
+export function SettingsView() {
   const theme = React.useSyncExternalStore(subscribeTheme, getTheme, getServerTheme);
 
   return (
-    <div className="flex flex-col gap-4 px-4 py-4">
-      <div className="-ml-2 flex items-center gap-1">
-        <Button variant="ghost" className="size-11" aria-label="Zpět" onClick={onZpet}>
-          <ArrowLeft className="size-5" />
-        </Button>
-        <h1 className="text-lg font-semibold tracking-tight">Nastavení</h1>
+    <div className="flex flex-col gap-3 px-4 pb-6">
+      <div className="rounded-2xl border bg-card px-4 py-2">
+        <ToggleRow label="Tmavý režim" on={theme === "dark"} onToggle={() => setTheme(theme === "dark" ? "light" : "dark")} />
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Vzhled</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col">
-          <ToggleRow
-            label="Tmavý režim"
-            on={theme === "dark"}
-            onToggle={() => setTheme(theme === "dark" ? "light" : "dark")}
-          />
-        </CardContent>
-      </Card>
-
+      <SyncCard />
       <GeminiCard />
       <OdorikCard />
-      <SyncCard />
     </div>
   );
 }

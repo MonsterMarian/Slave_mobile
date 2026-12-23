@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FDFDFD" },
+    { media: "(prefers-color-scheme: light)", color: "#F4F4F6" },
     { media: "(prefers-color-scheme: dark)", color: "#09090B" },
   ],
   // Nativní appka: obsah až do rohů, žádné zoomování dvojklikem.

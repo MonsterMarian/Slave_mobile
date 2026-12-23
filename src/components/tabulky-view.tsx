@@ -3,9 +3,10 @@
 import * as React from "react";
 import { ArrowLeft, Check, Download, Pencil, Plus, Sheet, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dlazdice, PlovouciTlacitko, Prazdno } from "@/components/ui/casti";
 import { NazevDialog, PotvrzeniDialog } from "@/components/ui/dialog";
 import { ulozSoubor } from "@/lib/native";
-import { naplanuj, odebirej } from "@/lib/sync";
+import { naplanuj, odebirej, predPrepsanim } from "@/lib/sync";
 import {
   MAX_RADKU,
   mrizka,
@@ -37,20 +38,16 @@ const ULOZIT_PO_MS = 400;
  * (zavření, přepnutí appky) - nic napsaného se neztratí.
  */
 function useTabulky() {
-  const [tabulky, setTabulky] = React.useState<Tabulka[]>([]);
-  const [nacteno, setNacteno] = React.useState(false);
+  const [tabulky, nastavTabulky] = React.useState<Tabulka[]>(nactiTabulky);
   const [chyba, setChyba] = React.useState(false);
+  const zmeneno = React.useRef(false);
   const posledni = React.useRef<Tabulka[] | null>(null);
 
-  React.useEffect(() => {
-    setTabulky(nactiTabulky());
-    setNacteno(true);
-    // Synchronizace změnila data v telefonu (třeba z PC): rozepsané neuložené už je v nich sloučené.
-    return odebirej("tabulky", () => {
-      posledni.current = null;
-      setTabulky(nactiTabulky());
-    });
-  }, []);
+  /** Změna od uživatele - jen ta se ukládá a posílá, načtení dat ne. */
+  const setTabulky = (fn: (all: Tabulka[]) => Tabulka[]) => {
+    zmeneno.current = true;
+    nastavTabulky(fn);
+  };
 
   const ulozHned = React.useCallback(() => {
     if (posledni.current) {
@@ -60,12 +57,23 @@ function useTabulky() {
     posledni.current = null;
   }, []);
 
+  // Data mění i synchronizace a hovory: nejdřív uložit rozepsané (ať se s nimi sloučí), pak načíst výsledek.
   React.useEffect(() => {
-    if (!nacteno) return;
+    const zrusPred = predPrepsanim("tabulky", ulozHned);
+    const zrusPo = odebirej("tabulky", () => nastavTabulky(nactiTabulky()));
+    return () => {
+      zrusPred();
+      zrusPo();
+    };
+  }, [ulozHned]);
+
+  React.useEffect(() => {
+    if (!zmeneno.current) return;
+    zmeneno.current = false;
     posledni.current = tabulky;
     const t = setTimeout(ulozHned, ULOZIT_PO_MS);
     return () => clearTimeout(t);
-  }, [tabulky, nacteno, ulozHned]);
+  }, [tabulky, ulozHned]);
 
   React.useEffect(() => {
     const naPozadi = () => document.visibilityState === "hidden" && ulozHned();
@@ -231,14 +239,16 @@ function Editor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="mw-safe-top">
       <div className="flex items-center gap-1 px-2 pt-2">
         <Button variant="ghost" className="size-11" aria-label="Zpět na seznam" onClick={onZpet}>
-          <ArrowLeft className="size-5" />
+          <ArrowLeft className="!size-5" />
         </Button>
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight">{tabulka.nazev}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight">{tabulka.nazev}</h1>
         <Button variant="ghost" className="size-11" aria-label="Exportovat do .xlsx" title="Exportovat do .xlsx" onClick={() => void exportovat()}>
-          <Download className="size-5" />
+          <Download className="!size-5" />
         </Button>
+      </div>
       </div>
       {hlaska ? (
         <p role="status" className={cn("px-4 pb-1 text-sm", hlaska.startsWith("Export se") ? "text-destructive" : "text-muted-foreground")}>
@@ -247,7 +257,7 @@ function Editor({
       ) : null}
 
       <div className="flex items-center gap-2 border-b px-3 py-2">
-        <span className="tabular w-12 shrink-0 rounded-md bg-secondary py-2.5 text-center font-mono text-sm">
+        <span className="tabular w-12 shrink-0 rounded-xl bg-brand-muted py-3 text-center font-mono font-semibold text-brand text-sm">
           {nazevSloupce(sel[1])}
           {sel[0] + 1}
         </span>
@@ -267,7 +277,7 @@ function Editor({
           spellCheck={false}
           aria-label="Obsah buňky"
           placeholder="Text, číslo nebo =vzorec"
-          className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-input bg-card px-3 font-mono text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <Button
           variant="brand"
@@ -276,7 +286,7 @@ function Editor({
           onPointerDown={(e) => e.preventDefault() /* pole nesmí ztratit fokus, klávesnice zůstane */}
           onClick={dolu}
         >
-          <Check className="size-5" />
+          <Check className="!size-5" />
         </Button>
       </div>
       {napsane.funkce.length ? (
@@ -296,7 +306,7 @@ function Editor({
       ) : null}
 
       {/* shortcut: vykresluje se celá mřížka (až 1000 × 100), ne jen viditelná část - virtualizovat, až to bude na telefonu pomalé. */}
-      <div ref={mrizkaRef} className="min-h-0 flex-1 overflow-auto overscroll-none">
+      <div ref={mrizkaRef} className="min-h-0 flex-1 overflow-auto overscroll-none bg-card">
         <table className="tabular table-fixed border-separate border-spacing-0 text-sm" style={{ width: sirkaTabulky }}>
           <colgroup>
             <col style={{ width: SIRKA_ZAHLAVI_RADKU }} />
@@ -380,12 +390,12 @@ function Editor({
           </Button>
         ))}
         <Button variant="ghost" className="size-11 shrink-0" aria-label="Přidat list" onClick={pridatList}>
-          <Plus className="size-5" />
+          <Plus className="!size-5" />
         </Button>
         {tabulka.listy.length > 1 ? (
           <Button
             variant="ghost"
-            className="ml-auto size-11 shrink-0 text-destructive"
+            className="ml-auto size-11 shrink-0 text-muted-foreground"
             aria-label={`Smazat list ${list.nazev}`}
             onClick={() => setSmazatList(true)}
           >
@@ -419,6 +429,11 @@ export function TabulkyView({ otevrena, setOtevrena }: { otevrena: string | null
   const [smazat, setSmazat] = React.useState<Tabulka | null>(null);
 
   const tab = tabulky.find((t) => t.id === otevrena);
+  // Otevřenou tabulku mohlo mezitím smazat PC: zpátky na seznam i se záhlavím appky.
+  React.useEffect(() => {
+    if (otevrena && !tab) setOtevrena(null);
+  }, [otevrena, tab, setOtevrena]);
+
   const varovani = chyba ? (
     <p className="px-4 py-1 text-sm text-destructive">Nepodařilo se uložit - úložiště telefonu je plné nebo zakázané.</p>
   ) : null;
@@ -436,39 +451,37 @@ export function TabulkyView({ otevrena, setOtevrena }: { otevrena: string | null
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex flex-col gap-3 px-4 py-4">
-        <div className="flex items-center gap-2">
-          <h1 className="flex-1 text-lg font-semibold tracking-tight">Tabulky</h1>
-          <Button variant="brand" className="h-11" onClick={() => setNova(true)}>
-            <Plus /> Nová
-          </Button>
-        </div>
+      <div className="flex min-h-full flex-col gap-3 px-4 pb-4">
         {varovani}
         {serazene.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Zatím žádná tabulka.</p>
+          <Prazdno icon={Sheet} nadpis="Zatím žádná tabulka">
+            <p>Buňky umí vzorce jako v Excelu a celá tabulka jde uložit do .xlsx.</p>
+          </Prazdno>
         ) : (
           <ul className="flex flex-col gap-2">
             {serazene.map((t) => (
-              <li key={t.id} className="flex items-center gap-1 rounded-xl border bg-card pr-1">
-                <button type="button" onClick={() => setOtevrena(t.id)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 text-left">
-                  <Sheet className="size-5 shrink-0 text-brand" />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm font-medium">{t.nazev}</span>
+              <li key={t.id} className="flex items-center gap-1 rounded-2xl border bg-card pr-1">
+                <button type="button" onClick={() => setOtevrena(t.id)} className="flex min-h-18 min-w-0 flex-1 items-center gap-3 pl-3 text-left">
+                  <Dlazdice icon={Sheet} />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-[15px] font-semibold">{t.nazev}</span>
                     <span className="text-xs text-muted-foreground">
                       {t.listy.length} {t.listy.length === 1 ? "list" : t.listy.length < 5 ? "listy" : "listů"}
+                      {t.upraveno ? ` · ${new Date(t.upraveno).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric" })}` : ""}
                     </span>
                   </span>
                 </button>
-                <Button variant="ghost" className="size-11" aria-label={`Přejmenovat ${t.nazev}`} onClick={() => setPrejmenovat(t)}>
+                <Button variant="ghost" className="size-11 text-muted-foreground" aria-label={`Přejmenovat ${t.nazev}`} onClick={() => setPrejmenovat(t)}>
                   <Pencil className="size-4" />
                 </Button>
-                <Button variant="ghost" className="size-11 text-destructive" aria-label={`Smazat ${t.nazev}`} onClick={() => setSmazat(t)}>
+                <Button variant="ghost" className="size-11 text-muted-foreground" aria-label={`Smazat ${t.nazev}`} onClick={() => setSmazat(t)}>
                   <Trash2 className="size-4" />
                 </Button>
               </li>
             ))}
           </ul>
         )}
+        <PlovouciTlacitko onClick={() => setNova(true)}>Nová tabulka</PlovouciTlacitko>
       </div>
 
       <NazevDialog

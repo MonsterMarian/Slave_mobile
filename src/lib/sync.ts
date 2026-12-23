@@ -104,12 +104,26 @@ let stav: Stav = { chyba: "", posledni: 0 };
 const naZmenu = new Map<string, Set<() => void>>();
 
 /** `kanal`: kolekce, „prikazy" (nový stav příkazu) nebo „stav" (výsledek synchronizace). */
-export function odebirej(kanal: Kolekce | "prikazy" | "stav", fn: () => void): () => void {
+export function odebirej(kanal: Kolekce | "prikazy" | "stav" | `pred:${Kolekce}`, fn: () => void): () => void {
   if (!naZmenu.has(kanal)) naZmenu.set(kanal, new Set());
   naZmenu.get(kanal)!.add(fn);
   return () => void naZmenu.get(kanal)!.delete(fn);
 }
 const ohlas = (kanal: string) => naZmenu.get(kanal)?.forEach((fn) => fn());
+
+/** Pohled s neuloženými změnami je sem přijde uložit dřív, než mu data někdo přepíše pod rukama. */
+export function predPrepsanim(k: Kolekce, fn: () => void): () => void {
+  return odebirej(`pred:${k}`, fn);
+}
+
+/** Zápis do kolekce mimo její pohled (hovory → tabulky, úkol z hovoru → kalendář): otevřený pohled o něm musí vědět. */
+export function upravMimoPohled<T>(k: Kolekce, zapis: () => T): T {
+  ohlas(`pred:${k}`);
+  const vysledek = zapis();
+  ohlas(k);
+  naplanuj(k);
+  return vysledek;
+}
 export const stavSync = () => stav;
 
 // --- jedna synchronizace kolekce; běhy jedné kolekce jdou po sobě ---
@@ -119,15 +133,25 @@ async function probehni(k: Kolekce): Promise<void> {
   const sb = klient();
   if (!sb || !(await sb.auth.getSession()).data.session) return;
   const d = DEF[k];
-  const { data, error } = await sb.from(k).select(d.sloupce);
-  if (error) throw new Error(error.message);
-  const vzdalene = (data as unknown as Radek[]).map(d.zRadku).filter((x): x is { id: string } => x !== null);
+  // Supabase vrací nejvýš 1000 řádků; co by chybělo, to by sloučení považovalo za smazané.
+  const radky: Radek[] = [];
+  for (let od = 0; ; od += 1000) {
+    const { data, error } = await sb.from(k).select(d.sloupce).order("id").range(od, od + 999);
+    if (error) throw new Error(error.message);
+    radky.push(...(data as unknown as Radek[]));
+    if (data.length < 1000) break;
+  }
+  const vzdalene = radky.map(d.zRadku).filter((x): x is { id: string } => x !== null);
 
   // Místní data se čtou až teď (po síti) a zapisují hned - mezi tím nemůže nic uložit pohled.
+  ohlas(`pred:${k}`);
   const mistni = d.nacti();
-  const s = sloucit(mistni, vzdalene, (nactiJson(zakladKey(k)) as Record<string, string> | null) ?? {});
+  // Chybějící nebo poškozená místní data nejsou „uživatel všechno smazal": bez základu se jen stáhnou zpátky.
+  const zaklad = Array.isArray(nactiJson(d.klic)) ? (nactiJson(zakladKey(k)) as Record<string, string> | null) : null;
+  const s = sloucit(mistni, vzdalene, zaklad ?? {});
   if (stabilni(s.vysledek) !== stabilni(mistni)) {
-    ulozJson(d.klic, s.vysledek);
+    // Se starým základem se to příště zkusí znovu; nový by z neuložených položek udělal smazané.
+    if (!ulozJson(d.klic, s.vysledek)) throw new Error("úložiště telefonu je plné");
     ohlas(k);
   }
   if (s.nahrat.length) {
@@ -182,11 +206,13 @@ export function zapomenSync(): void {
 
 // --- realtime a spouštěče; jednou za běh appky (app-shell) ---
 let kanal: RealtimeChannel | null = null;
+let kanalu = 0;
 
 function napojRealtime(): void {
   const sb = klient();
   if (kanal || !sb) return;
-  kanal = sb.channel("slave-zmeny");
+  // Pokaždé jiné jméno: supabase-js by jinak vrátil starý, právě odpojovaný kanál a změny by přestaly chodit.
+  kanal = sb.channel(`slave-zmeny-${++kanalu}`);
   for (const k of KOLEKCE) kanal.on("postgres_changes", { event: "*", schema: "public", table: k }, () => naplanuj(k, 300));
   kanal.on("postgres_changes", { event: "*", schema: "public", table: "prikazy" }, () => ohlas("prikazy"));
   kanal.subscribe();

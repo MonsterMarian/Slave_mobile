@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-12-11 14:05
+Aktualizováno: 2026-12-23 22:20
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -32,6 +32,10 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-23 — Nový vzhled všech obrazovek + oprava chyb (OTA 2026.12.23.21.17). Velký nadpis v hlavičce (`NADPIS` v app-shell), karty místo
+  tabulky v Hovorech, nahrávání / Gemini / Odorik ve sbalených kartách, hlavní akce plovoucím tlačítkem; společné díly
+  `ui/casti.tsx`. Ověřeno v headless Chromu (390×844, tmavý i světlý) s falešným mostem Capacitoru a falešnou databází;
+  v telefonu NEOVĚŘENO (nebyl připojený).
 - 2026-12-21 — Aktivita v3: hodnocení času Kvalitní / Hudba / Neutrální / Waste (`KVALITA_VIDEA`, `KVALITA_KATEGORIE`,
   `hodnotitel()` v aktivita.ts; telefonní okno YouTube bere video z překrývajícího se přehrávání), skóre dne/týdne,
   časová osa barvená kvalitou s detailem po klepnutí, graf po hodinách, YouTube po kategoriích s kvalitou, AI třídí
@@ -79,6 +83,13 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - V localStorage telefonu zůstal mrtvý klíč `slave:accent` z testu výběru barev (nic ho nečte).
 
 ## Rozhodnutí a poznámky
+- 2026-12-23 — PAST: `src/app/page.tsx` kreslí appku až na klientu. Předgenerovaný kalendář měl datum buildu, jiný den se
+  neshodl s telefonem → React překreslil dokument a smazal třídu `dark` z `<html>` (uložený tmavý režim se otevřel
+  světlý). Nic závislého na dni, úložišti nebo telefonu nesmí do statického HTML; hlídá `page.test.ts`. Ne `next/dynamic`.
+- 2026-12-23 — PAST: synchronizace mazala databázi, když v telefonu chyběla nebo byla poškozená místní data či bylo plné
+  úložiště (základ bez místních dat = „uživatel smazal"). `probehni` teď bez čitelných místních dat základ nepoužije; hlídá
+  `sync-beh.test.ts`. Zápis do kolekce mimo její pohled dělat přes `upravMimoPohled`, jinak ho otevřený pohled přepíše.
+- 2026-12-23 — Odhlášení je `scope: "local"`: účet je společný, globální odhlášení vyhodilo i MicroWins, BetterNotes a PC.
 - 2026-12-10 — Přihlášení se mezi BN/MW/SlaveMobil/Kiwi rozšířením NESDÍLÍ a sdílet nemá: každá appka má vlastní WebView úložiště a Supabase refresh token rotuje (druhá appka by po obnově tu první odhlásila). Každý klient se přihlásí jednou sám. Po přechodu na společný projekt (2026-11-16) `prejdiNaProjekt()` starou relaci smazal, proto se appka po aktualizaci ptala znovu.
 - 2026-11-03 — Úložiště `localStorage` (`slave:kalendar`, `slave:tabulky`), stejně jako téma a spárování.
   Poškozený JSON appku neshodí, zkopíruje se do `<klíč>:zaloha`, ať ho další uložení nesmaže.
@@ -105,6 +116,9 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   (to dávalo tyrkysovou a zelenavé pozadí). Ikony/splash přes `npm run android:assets`.
 
 ## Log (posledních ~30)
+- 2026-12-23 22:20 — „pořádně vylepšit design, dark se otevře jako light, projít a opravit bugy“ → opraven dark režim u kořene,
+  pád Aktivity při přechodu na jiný den (RangeError), ztráta dat v synchronizaci, ztracené hovory v otevřené tabulce, skryté
+  hlášky v detailu hovoru a další; nový vzhled; OTA 2026.12.23.21.17.
 - 2026-11-04 12:29 — „updejtni MD soubory“ → README, NOTES a ANDROID srovnané se Supabase, záložkou Příkaz a zapnutým OTA; 87 testů prošlo, žádný balík (jen dokumentace).
 - 2026-11-03 18:52 — „pokračuj“ → nápověda funkcí při psaní vzorce, vizuální kontrola v Chromu, OTA 2026.11.03.17.50.
 - 2026-11-03 18:49 — „šířky sloupců podle textu / tažením + další Excel funkce“ → hotovo, 86 testů, OTA balík; na telefonu neověřeno (bez kabelu).

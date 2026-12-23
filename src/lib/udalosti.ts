@@ -94,6 +94,17 @@ export function popisCasu(u: Udalost): string {
   return u.celyDen ? `${kratce(u.od)} – ${kratce(u.do)}` : `${kratce(u.od)} ${hodina(u.casOd)} – ${kratce(u.do)} ${u.casDo ? hodina(u.casDo) : ""}`.trim();
 }
 
+/** Nový začátek posune i konec, ať událost zůstane stejně dlouhá (a nehlásí „Konec je dřív než začátek"). */
+export function posunZacatek(u: Udalost, od: string, casOd: string): Udalost {
+  const kdy = (den: string, cas: string) => new Date(`${den}T${u.celyDen ? "12:00" : cas || "00:00"}`).getTime();
+  const novy = kdy(od, casOd);
+  const konec = novy + kdy(u.do, u.casDo || u.casOd) - kdy(u.od, u.casOd);
+  if (Number.isNaN(konec) || konec < novy) return { ...u, od, casOd, do: u.do < od ? od : u.do };
+  const d = new Date(konec);
+  const cas = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return { ...u, od, casOd, do: klicDne(d), casDo: !u.celyDen && u.casDo ? cas : u.casDo };
+}
+
 /** Chyba formuláře k ukázání, nebo null. */
 export function zkontroluj(u: Udalost): string | null {
   if (!u.nazev.trim()) return "Chybí název.";

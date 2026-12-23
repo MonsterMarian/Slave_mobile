@@ -8,24 +8,26 @@
  * stejné hodnoty jsou v src/lib/barvy.ts kvůli testu. Rozbor v docs/barvy.md.
  */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.875rem;
+  /* kalendář, výběr data a posuvníky, které kreslí sám Android */
+  color-scheme: light;
 
-  --background: oklch(0.995 0 0);
+  --background: #f4f4f6;
   --foreground: oklch(0.141 0.005 285.823);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.141 0.005 285.823);
   --primary: oklch(0.21 0.006 285.885);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
+  --secondary: oklch(0.925 0.004 286.32);
   --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
+  --muted: oklch(0.925 0.004 286.32);
+  --muted-foreground: oklch(0.48 0.016 285.938);
+  --accent: oklch(0.925 0.004 286.32);
   --accent-foreground: oklch(0.21 0.006 285.885);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
+  --border: oklch(0.9 0.004 286.32);
+  --input: oklch(0.86 0.005 286.32);
   --ring: oklch(0.705 0.015 286.067);
 
   --brand: #0369a1;
@@ -42,6 +44,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --kv-kvalitni: #00a888;
   --kv-hudba: #9887ef;
   --kv-neutralni: #71717a;
@@ -61,7 +64,7 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 12%);
+  --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 16%);
   --ring: oklch(0.552 0.016 285.938);
 
@@ -98,7 +101,8 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 6px);
 
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,

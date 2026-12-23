@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Prazdno, Prepinac, PrihlasSe } from "@/components/ui/casti";
 import { Field, Input } from "@/components/ui/input";
 import {
   Aktivita,
@@ -26,7 +27,8 @@ import {
 import { kategorieVideaS, maAiKlic, nactiKategorieAi, roztridVideaAi } from "@/lib/aktivita-ai";
 import { kategorie, KVALITA_VIDEA, KVALITY, nazev, type Kategorie, type Kvalita } from "@/lib/aktivita-kategorie";
 import { isNative } from "@/lib/native";
-import { klient, prihlasenJako } from "@/lib/supabase";
+import { cesky, klient, prihlasenJako } from "@/lib/supabase";
+import { useDnes } from "@/lib/use-dnes";
 import { cn } from "@/lib/utils";
 
 const cas = (iso: string | number) => new Date(iso).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
@@ -96,15 +98,20 @@ function TelefonCard({ poOdeslani }: { poOdeslani: () => void }) {
 
   const odeslat = async () => {
     setPrace(true);
-    await Aktivita.odeslat();
+    setZprava("");
+    try {
+      await Aktivita.odeslat();
+      poOdeslani();
+    } catch (e) {
+      setZprava(`Nepovedlo se: ${e instanceof Error ? e.message : e}`);
+    }
     setPrace(false);
     nacti();
-    poOdeslani();
   };
 
   if (!stav) return null;
   // vše povoleno a přihlášeno: stačí nenápadný řádek, ať nezabírá místo
-  if (stav.prihlasen && stav.vyuziti && stav.oznameni && !stav.chyba) {
+  if (stav.prihlasen && stav.vyuziti && stav.oznameni && !stav.chyba && !zprava) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="flex-1">
@@ -244,7 +251,7 @@ function SkoreCard({ radky, ai, tyden }: { radky: Radek[]; ai: AiMapa; tyden: bo
   const barva = sk === null ? "var(--muted-foreground)" : sk >= 70 ? BARVA_KV.Kvalitní : sk >= 40 ? BARVA_KV.Neutrální : BARVA_KV.Waste;
   return (
     <Card>
-      <CardContent className="flex flex-col gap-4 p-5">
+      <CardContent className="flex flex-col gap-4 p-4">
         <div className="flex items-end gap-4">
           <div className="flex flex-col">
             <span className="text-xs text-muted-foreground">{tyden ? "Skóre týdne" : "Skóre dne"}</span>
@@ -415,7 +422,7 @@ function YoutubeCard({ videa, ai, setAi }: { videa: [string, number][]; ai: AiMa
         })}
         {videa.length && !maAiKlic() ? (
           <p className="text-xs text-muted-foreground">
-            Kategorie jsou odhad podle názvu. S Gemini klíčem (Nastavení → Hovory) se videa zařadí přesněji a sama.
+            Kategorie jsou odhad podle názvu. S Gemini klíčem (Nastavení → Gemini AI) se videa zařadí přesněji a sama.
           </p>
         ) : null}
       </CardContent>
@@ -427,7 +434,9 @@ type Barveni = "kvalita" | "kategorie";
 
 /** Časová osa po zařízeních, oříznutá na hodiny, kdy se něco dělo; klepnutí ukáže detail úseku. */
 function Osa({ radky, od, ai, barveni }: { radky: Radek[]; od: Date; ai: AiMapa; barveni: Barveni }) {
-  const [vybrany, setVybrany] = React.useState<Radek | null>(null);
+  const [vybranyKlic, setVybrany] = React.useState<string | null>(null);
+  const klicUseku = (r: Radek) => `${r.zarizeni} ${r.start} ${r.app}`;
+  const vybrany = radky.find((r) => r.druh !== "media" && klicUseku(r) === vybranyKlic) ?? null;
   const { zarizeni } = souhrn(radky);
   const hodnot = hodnotitel(radky, ai);
   if (zarizeni.size === 0) return <p className="text-sm text-muted-foreground">Pro tento den nejsou žádná data.</p>;
@@ -464,7 +473,7 @@ function Osa({ radky, od, ai, barveni }: { radky: Radek[]; od: Date; ai: AiMapa;
                   className={cn("absolute inset-y-0 min-w-0.5", vybrany === r && "ring-2 ring-foreground ring-inset")}
                   style={{ left: `${l}%`, width: `${w}%`, background: barva(r) }}
                   title={`${cas(r.start)}–${cas(r.konec)} ${nazev(r)} ${r.titulek}`}
-                  onClick={() => setVybrany(vybrany === r ? null : r)}
+                  onClick={() => setVybrany(vybrany === r ? null : klicUseku(r))}
                 />
               );
             })}
@@ -483,7 +492,7 @@ function Osa({ radky, od, ai, barveni }: { radky: Radek[]; od: Date; ai: AiMapa;
         ))}
       </div>
       {vybrany && detail ? (
-        <div className="flex flex-col gap-1 rounded-lg border p-3 text-sm">
+        <div className="flex flex-col gap-1 rounded-xl bg-muted p-3 text-sm">
           <div className="flex items-center gap-2">
             <span className="tabular text-xs text-muted-foreground">
               {cas(vybrany.start)}–{cas(vybrany.konec)} · {delka(sekundy(vybrany))} · {vybrany.zarizeni} · {detail.kategorie}
@@ -570,30 +579,13 @@ function Tyden({ radky, od, ai }: { radky: Radek[]; od: Date; ai: AiMapa }) {
   );
 }
 
-function Prepinac<T extends string>({ hodnoty, hodnota, nastav, popis }: { hodnoty: readonly T[]; hodnota: T; nastav: (t: T) => void; popis: string }) {
-  return (
-    <div className="flex rounded-md border p-0.5" role="group" aria-label={popis}>
-      {hodnoty.map((n) => (
-        <button
-          key={n}
-          type="button"
-          aria-pressed={n === hodnota}
-          onClick={() => nastav(n)}
-          className={cn("h-9 rounded px-3 text-sm capitalize", n === hodnota ? "bg-brand-muted text-brand" : "text-muted-foreground")}
-        >
-          {n}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Časová osa všech zařízení (PC přes BIG_brother/tracker.py, telefony přes plugin Aktivita). */
 export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
   const [den, setDen] = React.useState(() => denIso(new Date()));
+  const dnesni = useDnes((novy, stary) => den === stary && setDen(novy));
   const [obdobi, setObdobi] = React.useState<"den" | "týden">("den");
   const [barveni, setBarveni] = React.useState<Barveni>("kvalita");
-  const [radky, setRadky] = React.useState<Radek[]>([]);
+  const [data, setData] = React.useState<{ klic: string; radky: Radek[] } | null>(null);
   const [ai, setAi] = React.useState<AiMapa>({});
   const [chyba, setChyba] = React.useState("");
   const [prihlasen, setPrihlasen] = React.useState<boolean | null>(null);
@@ -601,22 +593,31 @@ export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
   const tyden = obdobi === "týden";
   const [od, doo] = tyden ? rozsahTydne(den) : rozsahDne(den);
   const odIso = od.toISOString(), doIso = doo.toISOString();
+  // Data nesou období, pro které se načetla: při listování nesmí pod novým dnem svítit starý (ani když pomalejší odpověď přijde později).
+  const klic = `${odIso} ${doIso}`;
+  const chtene = React.useRef(klic);
+  chtene.current = klic;
+  const nacteno = data?.klic === klic;
+  const radky = nacteno ? data.radky : [];
 
   const nacti = React.useCallback(async () => {
     const ok = !!(await klient().auth.getSession()).data.session;
     setPrihlasen(ok);
     if (!ok) return;
     try {
-      setRadky(await nactiObdobi(new Date(odIso), new Date(doIso)));
+      const nove = await nactiObdobi(new Date(odIso), new Date(doIso));
+      if (chtene.current !== klic) return;
+      setData({ klic, radky: nove });
       setChyba("");
     } catch (e) {
-      setChyba(e instanceof Error ? e.message : String(e));
+      if (chtene.current === klic) setChyba(`Nenačetlo se: ${cesky(e instanceof Error ? e.message : String(e))}`);
     }
-  }, [odIso, doIso]);
+  }, [odIso, doIso, klic]);
 
   React.useEffect(() => {
     setNative(isNative());
     setAi(nactiKategorieAi());
+    setChyba("");
     void nacti();
     // obnovovat jen pohled, do kterého ještě přibývají data
     const t = setInterval(() => Date.now() < Date.parse(doIso) && void nacti(), 60_000);
@@ -629,45 +630,39 @@ export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
     setDen(denIso(d));
   };
 
-  if (prihlasen === false) {
-    return (
-      <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-        <p className="text-sm text-muted-foreground">Aktivita z PC a telefonu je v databázi, nejdřív se přihlas v Nastavení.</p>
-        <Button variant="brand" className="h-11" onClick={doNastaveni}>
-          Otevřít Nastavení
-        </Button>
-      </div>
-    );
-  }
+  if (prihlasen === false) return <PrihlasSe icon={Activity} co="Aktivita z PC a telefonu je v databázi." doNastaveni={doNastaveni} />;
 
   const { aplikace, kategorie: kat, videa } = souhrn(radky, ai);
   const barvaKategorie = (k: string) => BARVA[k as Kategorie] ?? BARVA.Ostatní;
-  const dnes = den === denIso(new Date());
+  const dnes = den === dnesni;
 
   return (
-    <div className="flex flex-col gap-4 px-4 py-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="flex-1 text-lg font-semibold tracking-tight">Aktivita</h1>
-        <Prepinac hodnoty={["den", "týden"] as const} hodnota={obdobi} nastav={setObdobi} popis="Období" />
-      </div>
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" className="size-11" aria-label={tyden ? "Předchozí týden" : "Předchozí den"} onClick={() => posun(-1)}>
+    <div className="flex flex-col gap-3 px-4 pb-4">
+      <Prepinac hodnoty={["den", "týden"] as const} hodnota={obdobi} nastav={setObdobi} popis="Období" />
+      <div className="flex items-center gap-1">
+        <Button variant="ghost" className="-ml-2 size-11" aria-label={tyden ? "Předchozí týden" : "Předchozí den"} onClick={() => posun(-1)}>
           <ChevronLeft className="size-5" />
         </Button>
-        <Input type="date" aria-label="Den" className="h-11 flex-1" value={den} onChange={(e) => e.target.value && setDen(e.target.value)} />
+        <Input type="date" aria-label="Den" className="h-11 flex-1 bg-card text-base" value={den} onChange={(e) => e.target.value && setDen(e.target.value)} />
         <Button variant="ghost" className="size-11" aria-label={tyden ? "Další týden" : "Další den"} onClick={() => posun(1)}>
           <ChevronRight className="size-5" />
         </Button>
         {!dnes ? (
-          <Button variant="outline" className="h-11" onClick={() => setDen(denIso(new Date()))}>
+          <Button variant="ghost" className="h-11 px-3 text-brand" onClick={() => setDen(dnesni)}>
             Dnes
           </Button>
         ) : null}
       </div>
 
       {native ? <TelefonCard poOdeslani={() => void nacti()} /> : null}
-      {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
+      {chyba ? <p role="alert" className="px-1 text-sm text-destructive">{chyba}</p> : null}
 
+      {!nacteno ? (
+        chyba ? null : <p className="px-1 py-10 text-center text-sm text-muted-foreground">Načítám…</p>
+      ) : radky.length === 0 ? (
+        <Prazdno icon={Activity} nadpis={tyden ? "Žádná data za tenhle týden" : "Žádná data za tenhle den"} />
+      ) : (
+        <>
       <SkoreCard radky={radky} ai={ai} tyden={tyden} />
 
       {tyden ? (
@@ -688,7 +683,7 @@ export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
               <Prepinac hodnoty={["kvalita", "kategorie"] as const} hodnota={barveni} nastav={setBarveni} popis="Barvit podle" />
             </CardHeader>
             <CardContent>
-              <Osa radky={radky} od={od} ai={ai} barveni={barveni} />
+              <Osa key={klic} radky={radky} od={od} ai={ai} barveni={barveni} />
             </CardContent>
           </Card>
           <Card>
@@ -754,10 +749,10 @@ export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
         </CardContent>
       </Card>
 
-      {!tyden && radky.length ? (
-        <details className="rounded-xl border bg-card text-card-foreground shadow-sm">
-          <summary className="flex h-12 cursor-pointer items-center px-5 text-sm font-semibold">Všechny záznamy ({radky.filter((r) => r.druh !== "media").length})</summary>
-          <ul className="flex flex-col divide-y px-5 pb-4 text-sm">
+      {!tyden ? (
+        <details className="rounded-2xl border bg-card text-card-foreground">
+          <summary className="flex h-12 cursor-pointer items-center px-4 text-[15px] font-semibold">Všechny záznamy ({radky.filter((r) => r.druh !== "media").length})</summary>
+          <ul className="flex flex-col divide-y px-4 pb-4 text-sm">
             {radky
               .filter((r) => r.druh !== "media")
               .map((r) => (
@@ -774,6 +769,8 @@ export function AktivitaView({ doNastaveni }: { doNastaveni: () => void }) {
           </ul>
         </details>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

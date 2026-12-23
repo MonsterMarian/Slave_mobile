@@ -191,7 +191,7 @@ export function pridejUkolDoKalendare(ukol: HovorUkol, hovor: Pick<HovorZaznam, 
     poznamka: [kdo, ukol.note].filter(Boolean).join(" – "),
   };
   const stavajici = nactiUdalosti();
-  ulozUdalosti([...stavajici, nova]);
+  if (!ulozUdalosti([...stavajici, nova])) throw new Error("Nepodařilo se uložit, úložiště telefonu je plné.");
   naplanuj("udalosti");
   return nova;
 }
@@ -259,7 +259,7 @@ export function zapisDoTabulkyKontakty(hovor: Pick<HovorZaznam, "contactName" | 
   const dalsi = tabulky.map((t, i) =>
     i === idx ? { ...t, listy: [upravenyList, ...t.listy.slice(1)], upraveno: Date.now() } : t,
   );
-  ulozTabulky(dalsi);
+  if (!ulozTabulky(dalsi)) throw new Error("Nepodařilo se uložit, úložiště telefonu je plné.");
   naplanuj("tabulky");
   return akce;
 }

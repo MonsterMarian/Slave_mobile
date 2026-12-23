@@ -42,6 +42,16 @@ export function klient(): SupabaseClient {
   return sb;
 }
 
+/** Hlášky Supabase jsou anglicky; ty běžné česky, ostatní beze změny. */
+export function cesky(zprava: string): string {
+  if (/failed to fetch|network|load failed/i.test(zprava)) return "není připojení k internetu.";
+  if (/invalid login credentials/i.test(zprava)) return "špatný e-mail nebo heslo.";
+  if (/already registered/i.test(zprava)) return "účet s tímhle e-mailem už existuje, přihlas se.";
+  if (/validate email|invalid format|email address .* invalid/i.test(zprava)) return "tohle není platný e-mail.";
+  if (/rate limit|too many/i.test(zprava)) return "moc pokusů za sebou, chvíli počkej.";
+  return zprava;
+}
+
 /** Přihlášený uživatel (e-mail), nebo null. Bez sítě vrátí uloženou relaci. */
 export async function prihlasenJako(): Promise<string | null> {
   const { data } = await klient().auth.getSession();

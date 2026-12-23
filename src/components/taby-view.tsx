@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { ExternalLink, Monitor, RefreshCw } from "lucide-react";
+import { Check, Globe, Monitor, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { klient } from "@/lib/supabase";
+import { Prazdno, PrihlasSe } from "@/components/ui/casti";
+import { cesky, klient } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 interface Tab {
@@ -11,6 +12,14 @@ interface Tab {
   url: string;
   aktivni: boolean;
 }
+
+const web = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || url;
+  } catch {
+    return url;
+  }
+};
 
 /**
  * Taby z Kiwi: rozšíření S/_ave Taby (Slave/desktop-agent/kiwi-taby) je posílá do `records`
@@ -29,7 +38,7 @@ export function TabyView({ doNastaveni }: { doNastaveni: () => void }) {
     setPripojeno(prihlasen);
     if (!sb || !prihlasen) return;
     const { data, error } = await sb.from("records").select("data").eq("kind", "slave_taby").not("data", "is", null);
-    if (error) return setChyba(error.message);
+    if (error) return setChyba(`Taby se nenačetly: ${cesky(error.message)}`);
     setChyba("");
     const nej = (data as { data: { taby: Tab[]; kdy: string } }[])
       .map((r) => r.data)
@@ -50,63 +59,63 @@ export function TabyView({ doNastaveni }: { doNastaveni: () => void }) {
     const sb = klient();
     if (!sb) return;
     const { error } = await sb.from("prikazy").insert({ text });
-    if (error) return setChyba(`Neodesláno: ${error.message}`);
+    if (error) return setChyba(`Neodesláno: ${cesky(error.message)}`);
     setPoslano(klic);
     setTimeout(() => setPoslano((u) => (u === klic ? null : u)), 3000);
   };
   const naPc = (t: Tab) => prikaz(`Otevři na PC tuhle stránku: ${t.url}`, t.url);
 
-  if (pripojeno === false) {
-    return (
-      <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-        <p className="text-sm text-muted-foreground">Taby jdou přes databázi, nejdřív se přihlas v Nastavení.</p>
-        {/* Sdílet relaci z BN/MW nejde: Android dává každé appce vlastní úložiště a refresh token se při obnově mění, druhá appka by tu první odhlásila. */}
-        <p className="text-sm text-muted-foreground">
-          Přihlášení z BetterNotes a MicroWins se sem nepřenese, Android ho drží pro každou appku zvlášť. Přihlas se tu jednou stejným účtem a appka si ho zapamatuje.
-        </p>
-        <Button variant="brand" className="h-11" onClick={doNastaveni}>
-          Otevřít Nastavení
-        </Button>
-      </div>
-    );
-  }
+  // Sdílet relaci z BN/MW nejde: Android dává každé appce vlastní úložiště a refresh token se při obnově mění, druhá appka by tu první odhlásila.
+  if (pripojeno === false) return <PrihlasSe icon={Globe} co="Taby chodí z Kiwi přes databázi." doNastaveni={doNastaveni} />;
 
   return (
-    <div className="flex flex-col gap-3 px-4 py-4">
+    <div className="flex flex-col gap-3 px-4 pb-4">
       <div className="flex items-center gap-2">
-        <h1 className="flex-1 text-lg font-semibold tracking-tight">Taby z Kiwi</h1>
-        <Button variant="ghost" className="size-11" aria-label="Načíst znovu" onClick={() => void nacti()}>
-          <RefreshCw className="size-5" />
+        {taby.length ? (
+          <Button variant="brand" className="h-12 flex-1" onClick={() => void prikaz("Otevři mi na PC taby z telefonu.", "vse")}>
+            {poslano === "vse" ? <Check /> : <Monitor />} {poslano === "vse" ? "Posláno na PC" : "Otevřít vše na PC"}
+          </Button>
+        ) : (
+          <span className="flex-1" />
+        )}
+        <Button variant="secondary" className="size-12" aria-label="Načíst znovu" onClick={() => void nacti()}>
+          <RefreshCw className="!size-5" />
         </Button>
       </div>
-      {kdy ? <p className="tabular text-xs text-muted-foreground">Odesláno z Kiwi {new Date(kdy).toLocaleString("cs-CZ")}</p> : null}
-      <Button variant="brand" className="h-11 self-start" onClick={() => void prikaz("Otevři mi na PC taby z telefonu.", "vse")}>
-        <Monitor /> {poslano === "vse" ? "Posláno na PC" : "Otevřít vše na PC"}
-      </Button>
-      {chyba ? <p className="text-sm text-destructive">{chyba}</p> : null}
-      {pripojeno && !taby.length && !chyba ? (
-        <p className="text-sm text-muted-foreground">
-          Zatím nic. Rozšíření S/_ave Taby v Kiwi má vlastní přihlášení: v Kiwi otevři ⋮ → Rozšíření → S/_ave Taby a přihlas se stejným účtem jako tady.
+      {chyba ? <p role="alert" className="px-1 text-sm text-destructive">{chyba}</p> : null}
+      {kdy ? (
+        <p className="tabular px-1 text-xs text-muted-foreground">
+          Z Kiwi {new Date(kdy).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
         </p>
+      ) : null}
+      {pripojeno && !taby.length && !chyba ? (
+        <Prazdno icon={Globe} nadpis="Zatím žádné taby">
+          <p>
+            Rozšíření S/_ave Taby má vlastní přihlášení: v Kiwi otevři ⋮ → Rozšíření → S/_ave Taby a přihlas se stejným účtem jako tady.
+          </p>
+        </Prazdno>
       ) : null}
 
       <ul className="flex flex-col gap-2">
-        {taby.map((t) => (
-          <li key={t.url} className={cn("flex items-center gap-2 rounded-xl border bg-card p-3", t.aktivni && "border-brand")}>
-            <a href={t.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{t.titulek || t.url}</p>
-              <p className="truncate text-xs text-muted-foreground">{t.url}</p>
-            </a>
-            <a href={t.url} target="_blank" rel="noreferrer" aria-label="Otevřít v telefonu" className="flex size-11 items-center justify-center text-muted-foreground">
-              <ExternalLink className="size-5" />
+        {taby.map((t, i) => (
+          // stejná stránka může být otevřená dvakrát, adresa sama jako klíč nestačí
+          <li key={`${i} ${t.url}`} className={cn("flex items-center gap-1 rounded-2xl border bg-card pr-1", t.aktivni && "border-brand")}>
+            <a href={t.url} target="_blank" rel="noreferrer" className="flex min-h-18 min-w-0 flex-1 items-center gap-3 pl-3">
+              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-base font-bold uppercase text-muted-foreground">
+                {web(t.url)[0]}
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="line-clamp-2 break-words text-[15px] font-semibold leading-snug">{t.titulek || t.url}</span>
+                <span className="truncate text-xs text-muted-foreground">{web(t.url)}</span>
+              </span>
             </a>
             <Button
               variant="ghost"
-              className={cn("size-11", poslano === t.url && "text-brand")}
-              aria-label={poslano === t.url ? "Posláno na PC" : "Otevřít na PC"}
+              className={cn("size-11 text-muted-foreground", poslano === t.url && "text-brand")}
+              aria-label={poslano === t.url ? "Posláno na PC" : `Otevřít na PC: ${t.titulek || t.url}`}
               onClick={() => void naPc(t)}
             >
-              <Monitor className="size-5" />
+              {poslano === t.url ? <Check className="!size-5" /> : <Monitor className="!size-5" />}
             </Button>
           </li>
         ))}

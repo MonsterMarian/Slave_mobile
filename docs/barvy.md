@@ -32,7 +32,7 @@ režimu ho zastupuje #38BDF8 / #6B9BFF.
 | režim | akcent | kontrast na pozadí | text na tlačítku |
 |---|---|---|---|
 | tmavý (`#09090B`, karta `#18181B`) | `#38BDF8` | 9,3:1 (karta 8,3:1) | `#09090B` (9,3:1) |
-| světlý (`#FDFDFD` / bílá) | `#0369A1` | 5,9:1 | `#FFFFFF` (5,9:1) |
+| světlý (`#F4F4F6` / karta bílá) | `#0369A1` | 5,4:1 (karta 5,9:1) | `#FFFFFF` (5,9:1) |
 
 `accent-soft` (`--brand-muted`, pozadí vybraného dne, buňky a aktivní záložky) je akcent namíchaný na 15 %
 do pozadí - neprůhledně, aby přes sticky záhlaví tabulky neprosvítal obsah. Chyby a mazání (`--destructive`)
