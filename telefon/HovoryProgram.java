@@ -85,6 +85,8 @@ public final class HovoryProgram {
         SubscriptionInfo sim = null;
         for (long kolo = 0; ; kolo++) {
             try {
+                // Po restartu telefonu jsou data appky zamčená až do odemknutí, nahrávka počká a doručí se tady.
+                if (kolo % 60 == 59) dorucVse();
                 if (sim == null || kolo % 60 == 0) {
                     SubscriptionInfo nova = najdiVodafone(ctx);
                     if ((nova == null) != (sim == null) || kolo == 0) log(nova == null ? "SIM Vodafone nenalezena" : "SIM: " + nova.getCarrierName());

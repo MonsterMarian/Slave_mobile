@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-12-23 23:47
+Aktualizováno: 2026-12-23 23:59
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -35,7 +35,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 ## Hotovo
 - 2026-12-23 — Hovory se nahrávají z linky programem mimo appku: `telefon/HovoryProgram.java` (app_process pod účtem shell, zdroj
   VOICE_CALL), spouští `scripts/hovory.mjs`. Ověřeno skutečným hovorem na Vodafone: protistrana čistě bez reproduktoru, přepis,
-  číslo, jméno. Hlas uživatele v nahrávce potvrzený není. Odorik odstraněný celý (web, plugin, Supabase funkce v repu).
+  číslo, jméno. Obě strany v nahrávce potvrdil uživatel poslechem; příchozí hovor a vytažení kabelu nevyzkoušené. Odorik odstraněný celý (web, plugin, Supabase funkce v repu).
 - 2026-12-23 — Nový vzhled všech obrazovek + oprava chyb (OTA 2026.12.23.21.17). Velký nadpis v hlavičce (`NADPIS` v app-shell), karty místo
   tabulky v Hovorech, nahrávání / Gemini / Odorik ve sbalených kartách, hlavní akce plovoucím tlačítkem; společné díly
   `ui/casti.tsx`. Ověřeno v headless Chromu (390×844, tmavý i světlý) s falešným mostem Capacitoru a falešnou databází;
@@ -87,6 +87,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - V localStorage telefonu zůstal mrtvý klíč `slave:accent` z testu výběru barev (nic ho nečte).
 
 ## Rozhodnutí a poznámky
+- 2026-12-23 — Samospouštění nahrávání z linky v APK (bez PC po restartu) se NEDĚLÁ: vyžadovalo by dát appce systémová práva. Po restartu: `npm run hovory` s kabelem, jinak appka nahrává mikrofonem.
 - 2026-12-23 — Hovory: appka sama druhou stranu z linky nedostane (VOICE_CALL chce CAPTURE_AUDIO_OUTPUT), UNPROCESSED dává při hovoru
   samé nuly (4 nahrávky ze 17. 12. jsou ticho). Program ukládá do dat appky přes `run-as` = jen debug APK. Nahrává vždy jeden:
   `hovory-program.ts` se ptá na 127.0.0.1:47811 a hlídání appky vypne / po konci programu vrátí. Po restartu telefonu nenahrává
@@ -126,6 +127,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   (to dávalo tyrkysovou a zelenavé pozadí). Ikony/splash přes `npm run android:assets`.
 
 ## Log (posledních ~30)
+- 2026-12-23 23:59 — „dej to do APK, ať to vždy funguje“ → odmítnuto (systémová práva pro appku), změny ze zkoušení vráceny, program znovu spuštěn.
 - 2026-12-23 23:47 — „oprav nahrávání hovorů, udělej na to program, Odorik nepoužívat“ → program z linky, předávání appka/program, Odorik pryč, OTA 2026.12.23.22.41.
 - 2026-12-23 23:28 — „Připojeno, instaluj“ → telefon už má APK 2026.12.21.1549 z JINÉHO počítače (debug podpis 27e732e5…), se všemi nativními částmi. `Slave.apk` odsud (podpis 13a69039…) přes ni NEJDE nainstalovat a odinstalace = ztráta dat. Web dodala OTA 2026.12.23.21.17, na telefonu ověřeno: Aktivita, Hovory, Kalendář. Appku nezabíjet přes force-stop (hlídání hovorů).
 - 2026-12-23 22:20 — „pořádně vylepšit design, dark se otevře jako light, projít a opravit bugy“ → opraven dark režim u kořene,

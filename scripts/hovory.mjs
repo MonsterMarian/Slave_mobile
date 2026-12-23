@@ -5,10 +5,16 @@
  *   npm run hovory -- stav      co program dělá (posledních 20 řádků záznamu)
  *   npm run hovory -- zkouska   4 s z mikrofonu, ověří uložení do appky
  *   npm run hovory -- stop      ukončit
+ *   npm run hovory -- hlidej    běží na pozadí v PC a program spustí sám, kdykoli je telefon na kabelu a program
+ *                               neběží (po restartu telefonu). Pouští ho úloha Windows „Slave hovory" po přihlášení,
+ *                               záznam je v `hovory-hlidani.log`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), "..")); // relativní cesty níž vedou z kořene repa
 
 const SDK = process.env.ANDROID_HOME ?? "C:/Android/sdk";
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -32,9 +38,28 @@ const nejnovejsi = (slozka) => {
 };
 
 const prikaz = process.argv[2] ?? "start";
-if (!["start", "stav", "zkouska", "stop"].includes(prikaz)) {
-  console.error(`Neznámý příkaz ${prikaz}. Jde: start, stav, zkouska, stop.`);
+if (!["start", "stav", "zkouska", "stop", "hlidej"].includes(prikaz)) {
+  console.error(`Neznámý příkaz ${prikaz}. Jde: start, stav, zkouska, stop, hlidej.`);
   process.exit(1);
+}
+
+if (prikaz === "hlidej") {
+  const zeptej = (prikazVTelefonu) => spawnSync(`${SDK}/platform-tools/adb${exe}`, ["shell", prikazVTelefonu], { encoding: "utf8" });
+  let posledni = "";
+  for (;;) {
+    // boot_completed: hned po startu telefonu ještě neběží služby, které program potřebuje
+    const pripraveny = zeptej("getprop sys.boot_completed").stdout?.trim() === "1";
+    const stav = !pripraveny ? "telefon nepřipojený" : zeptej("pidof slave_hovory").stdout?.trim() ? "program běží" : "spouštím program";
+    let vypis = "";
+    if (stav === "spouštím program") {
+      const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "start"], { encoding: "utf8" });
+      vypis = `${r.stdout}${r.stderr}`.trim();
+    }
+    const radek = `${stav}${vypis ? `\n${vypis}` : ""}`;
+    if (radek !== posledni) appendFileSync("hovory-hlidani.log", `${new Date().toLocaleString("cs-CZ")} ${radek}\n`); // opakované nezdary jen jednou
+    posledni = radek;
+    await new Promise((r) => setTimeout(r, 15_000));
+  }
 }
 if (!/\tdevice$/m.test(adb("devices").replace(/\r/g, ""))) {
   console.error("Telefon není připojený (kabel + Ladění USB).");
@@ -74,6 +99,6 @@ if (prikaz === "stav") {
       process.exit(1);
     }
     adb("shell", "input keyevent KEYCODE_HOME; sleep 1; am start -n cz.slave.mobil/.MainActivity"); // appka při návratu přestane nahrávat mikrofonem
-    console.log("Program běží. Kabel můžeš odpojit, vydrží do restartu telefonu.");
+    console.log("Program běží. Kabel můžeš odpojit. Po restartu telefonu ho spustí počítač, až telefon připojíš.");
   }
 }
