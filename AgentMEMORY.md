@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-12-24 00:14
+Aktualizováno: 2026-12-24 00:19
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -7,14 +7,15 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 
 ## Stav / jak spustit
 - Next.js 15 static export + Capacitor 8, React 19, Tailwind 4, shadcn/ui (+ `@radix-ui/react-dialog`), lucide, vitest.
-- `npx tsc --noEmit`, `npx vitest run`, `npm run build`; APK `npm run android:release` → `Slave.apk` v kořeni.
+- `npx tsc --noEmit`, `npx vitest run`, `npm run build`. APK do telefonu: `npm run android:apk` (DEBUG, podpis tohohle PC 601fcceb…).
+  Release `Slave.apk` (13a69039…) do telefonu NE: přes debug verzi nejde a není debuggable, program hovorů by přes `run-as` neukládal.
 - Repo: https://github.com/MonsterMarian/Slave_mobile (veřejné, remote `origin`, větev `main`). Po ověřeném commitu push.
 - Vydání webu (OTA): `npm run ota:bundle` → commit `ota/` → push; appka si balík stáhne (Nastavení → Aktualizace).
   `android:release` dělá ota:bundle sám - po APK vždy commitnout a pushnout `ota/`.
 - **Nahrávání hovorů: `npm run hovory`** (`-- stav | zkouska | stop | hlidej`). Po restartu telefonu ho spustí sama úloha Windows
   „Slave hovory" (po přihlášení, skrytě `hovory.mjs hlidej`, záznam `hovory-hlidani.log`), jakmile je telefon na kabelu.
   Nové APK jen při nativní změně (plugin, oprávnění, ikona/splash, capacitor.config).
-- Telefon: Xiaomi `ace40f277d77`, `C:\Android\sdk\platform-tools\adb.exe -s ace40f277d77 install -r Slave.apk`.
+- Telefon: Xiaomi `ace40f277d77`, `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` (data zůstanou).
 - Kód: `src/components/kalendar-view.tsx`, `tabulky-view.tsx`, `ui/dialog.tsx`; logika `src/lib/udalosti.ts`,
   `tabulky.ts`, `uloziste.ts`, `vzorce.ts` (kopie z repa Slave) + testy `*.test.ts`.
 
@@ -130,6 +131,9 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   (to dávalo tyrkysovou a zelenavé pozadí). Ikony/splash přes `npm run android:assets`.
 
 ## Log (posledních ~30)
+- 2026-12-24 00:19 — „srovnej APK“ → APK z jiného PC odinstalováno po ověřené záloze dat (tar přes run-as, md5), nainstalován debug build odsud
+  (2026.12.24.0017), data vrácena (3 hovory, přihlášení, tabulky), povolení + usnadnění + čtení oznámení + využití znovu nastavené
+  přes pm grant / appops / settings. Program ukládá do nové appky (ověřeno zkouškou). Záloha zůstala jen v PC (scratchpad).
 - 2026-12-24 00:14 — „ukliď kód i data“ → v telefonu smazány 4 tiché hovory ze 17. 12. (ověřeno: samé nuly), 2 zkušební záznamy a osiřelý WAV; z Javy pryč volba zdroje zvuku (UNPROCESSED). Nativní změna se do telefonu dostane až s APK.
 - 2026-12-24 00:05 — „ano, ať to počítač spustí sám“ → `hovory.mjs hlidej` + úloha Windows po přihlášení; ověřeno ukončením programu (znovu běží do ~20 s). Restart telefonu ověřen 2026-12-24: program běžel ~1,5 min po restartu, ještě před odemknutím.
 - 2026-12-23 23:59 — „dej to do APK, ať to vždy funguje“ → odmítnuto (systémová práva pro appku), změny ze zkoušení vráceny, program znovu spuštěn.
