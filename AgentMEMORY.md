@@ -1,5 +1,5 @@
 # AgentMEMORY — SlaveMobil (S/_ave)
-Aktualizováno: 2026-12-23 23:59
+Aktualizováno: 2026-12-24 00:05
 
 ## Cíl repa
 Android appka Slave (Capacitor): Kalendář, Tabulky (mini Excel) a Příkaz pro PC. Data v localStorage
@@ -11,7 +11,8 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Repo: https://github.com/MonsterMarian/Slave_mobile (veřejné, remote `origin`, větev `main`). Po ověřeném commitu push.
 - Vydání webu (OTA): `npm run ota:bundle` → commit `ota/` → push; appka si balík stáhne (Nastavení → Aktualizace).
   `android:release` dělá ota:bundle sám - po APK vždy commitnout a pushnout `ota/`.
-- **Nahrávání hovorů: `npm run hovory`** (telefon na kabelu; po KAŽDÉM restartu telefonu znovu; `-- stav | zkouska | stop`).
+- **Nahrávání hovorů: `npm run hovory`** (`-- stav | zkouska | stop | hlidej`). Po restartu telefonu ho spustí sama úloha Windows
+  „Slave hovory" (po přihlášení, skrytě `hovory.mjs hlidej`, záznam `hovory-hlidani.log`), jakmile je telefon na kabelu.
   Nové APK jen při nativní změně (plugin, oprávnění, ikona/splash, capacitor.config).
 - Telefon: Xiaomi `ace40f277d77`, `C:\Android\sdk\platform-tools\adb.exe -s ace40f277d77 install -r Slave.apk`.
 - Kód: `src/components/kalendar-view.tsx`, `tabulky-view.tsx`, `ui/dialog.tsx`; logika `src/lib/udalosti.ts`,
@@ -87,7 +88,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - V localStorage telefonu zůstal mrtvý klíč `slave:accent` z testu výběru barev (nic ho nečte).
 
 ## Rozhodnutí a poznámky
-- 2026-12-23 — Samospouštění nahrávání z linky v APK (bez PC po restartu) se NEDĚLÁ: vyžadovalo by dát appce systémová práva. Po restartu: `npm run hovory` s kabelem, jinak appka nahrává mikrofonem.
+- 2026-12-23 — Samospouštění nahrávání z linky v APK (bez PC po restartu) se NEDĚLÁ: vyžadovalo by dát appce systémová práva. Místo toho úloha „Slave hovory" v PC program spustí po připojení kabelem; bez PC appka nahrává mikrofonem.
 - 2026-12-23 — Hovory: appka sama druhou stranu z linky nedostane (VOICE_CALL chce CAPTURE_AUDIO_OUTPUT), UNPROCESSED dává při hovoru
   samé nuly (4 nahrávky ze 17. 12. jsou ticho). Program ukládá do dat appky přes `run-as` = jen debug APK. Nahrává vždy jeden:
   `hovory-program.ts` se ptá na 127.0.0.1:47811 a hlídání appky vypne / po konci programu vrátí. Po restartu telefonu nenahrává
@@ -127,6 +128,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   (to dávalo tyrkysovou a zelenavé pozadí). Ikony/splash přes `npm run android:assets`.
 
 ## Log (posledních ~30)
+- 2026-12-24 00:05 — „ano, ať to počítač spustí sám“ → `hovory.mjs hlidej` + úloha Windows po přihlášení; ověřeno ukončením programu (znovu běží do ~20 s). Restart telefonu nevyzkoušený.
 - 2026-12-23 23:59 — „dej to do APK, ať to vždy funguje“ → odmítnuto (systémová práva pro appku), změny ze zkoušení vráceny, program znovu spuštěn.
 - 2026-12-23 23:47 — „oprav nahrávání hovorů, udělej na to program, Odorik nepoužívat“ → program z linky, předávání appka/program, Odorik pryč, OTA 2026.12.23.22.41.
 - 2026-12-23 23:28 — „Připojeno, instaluj“ → telefon už má APK 2026.12.21.1549 z JINÉHO počítače (debug podpis 27e732e5…), se všemi nativními částmi. `Slave.apk` odsud (podpis 13a69039…) přes ni NEJDE nainstalovat a odinstalace = ztráta dat. Web dodala OTA 2026.12.23.21.17, na telefonu ověřeno: Aktivita, Hovory, Kalendář. Appku nezabíjet přes force-stop (hlídání hovorů).
