@@ -26,7 +26,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   Starý projekt tvttqesgnzzrtfecrqjt už appka nepoužívá (níže popsané platí pro něj historicky).
 - Schéma `supabase/schema.sql` (tabulky, udalosti, prikazy; RLS user_id = auth.uid(); realtime) - v projektu SPUŠTĚNO
   2026-11-03 (SQL Editor přes Chrome, monaco setValue). Účet uživatele: mar1anmoon@seznam.cz (registrace z appky,
-  potvrzen SQL `update auth.users set email_confirmed_at`). „Confirm email“ VYPNUTO (uživatel nechce žádné e-maily),
+  potvrzen SQL `update auth.users set email_confirmed_at`). „Confirm email“: od 2026-12-30 se nové účty potvrzují e-mailem (viz Hotovo),
   registrace zapnuté. Uživatel nechce dotazy na drobná nastavení - rovnou dělat.
 - Telefon: `src/lib/sync.ts` tříbodové sloučení (místní / vzdálené / základ `slave:sync:<kolekce>`), při konfliktu vyhraje PC;
   běží po uložení, při startu, návratu do appky a na realtime. Přihlášení v Nastavení → Synchronizace s PC.
@@ -35,6 +35,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-30 — Nový účet se potvrzuje odkazem v e-mailu (rozhodl uživatel, nahrazuje „žádné e-maily"). Registrace umí zapnuté i vypnuté „Confirm email"; obsazenou adresu pozná podle prázdných `identities` (Supabase ji se zapnutým potvrzováním nehlásí chybou). Odkaz vede na slashunderscore.com/bn. Ověřeno v Chromu proti podvrženému Supabase, v telefonu NEOVĚŘENO.
 - 2026-12-30 — Hovory na PC: web je čte z tabulky `hovory-vodafone` (`hovoryZTabulky`), jen ke čtení; přehrát jde to, co je v cloudu.
   Dřív otevření záložky na webu tabulku přepsalo prázdnou a ta se synchronizovala - `synchronizujTabulkuHovoru` teď píše jen v telefonu.
 - 2026-12-30 — Taby z Kiwi: rozšíření vidí jen načtené taby (změřeno 1 ze 13), zbytek je paměť i se zavřenými. Úplný seznam dává USB ladění

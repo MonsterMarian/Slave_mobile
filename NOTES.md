@@ -24,7 +24,7 @@ funguje bez účtu. Přibyla záložka Příkaz a v Nastavení přihlášení.
   vyhrává PC. Běží po uložení, při startu, při návratu do appky a na realtime.
 - `pc/most.mjs`: fronta `prikazy` → `claude -p` s `pc/navod.md`. Claude smí
   jen `Bash(node pc/db.mjs:*)`.
-- „Confirm email" je v projektu vypnuté, uživatel nechce žádné e-maily.
+- Nový účet se potvrzuje odkazem v e-mailu (změna 2026-12-30, dřív „žádné e-maily"); appka umí i vypnuté potvrzování.
 
 Tabulky mezitím dostaly export `.xlsx`, přes 50 funkcí a šířku sloupců.
 `vzorce.ts` se tím odchýlil od kopie v repu Slave.

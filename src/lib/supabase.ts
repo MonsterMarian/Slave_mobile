@@ -46,6 +46,7 @@ export function klient(): SupabaseClient {
 export function cesky(zprava: string): string {
   if (/failed to fetch|network|load failed/i.test(zprava)) return "není připojení k internetu.";
   if (/invalid login credentials/i.test(zprava)) return "špatný e-mail nebo heslo.";
+  if (/email not confirmed/i.test(zprava)) return "e-mail není potvrzený. Klepni na odkaz, který ti přišel. Když nedorazil, dej znovu Vytvořit účet.";
   if (/already registered/i.test(zprava)) return "účet s tímhle e-mailem už existuje, přihlas se.";
   if (/validate email|invalid format|email address .* invalid/i.test(zprava)) return "tohle není platný e-mail.";
   if (/rate limit|too many/i.test(zprava)) return "moc pokusů za sebou, chvíli počkej.";

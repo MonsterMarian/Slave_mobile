@@ -55,6 +55,8 @@ function SyncCard() {
     const { data, error } = await klient().auth.signUp({ email: email.trim(), password: heslo });
     setPrace(false);
     if (error) return setZprava(`Účet se nepodařilo vytvořit: ${cesky(error.message)}`);
+    // Se zapnutým potvrzováním Supabase obsazenou adresu nehlásí chybou, jen vrátí uživatele bez `identities`.
+    if (data.user?.identities?.length === 0) return setZprava("Účet s tímhle e-mailem už existuje, přihlas se.");
     if (!data.session) return setZprava("Účet je vytvořený. Potvrď ho odkazem v e-mailu a pak se tady přihlas.");
     void prihlasTelefon(email.trim(), heslo);
     setHeslo("");
