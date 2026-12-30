@@ -287,15 +287,25 @@ export async function nahrajAudioDoSupabase(base64: string, fileName: string): P
   });
   if (uploadErr) {
     if (/bucket/i.test(uploadErr.message)) {
-      throw new Error("V Supabase chybí Storage bucket „hovory“ (vytvoř ho v Storage → New bucket: hovory).");
+      throw new Error("V Supabase chybí úložiště nahrávek. Spusť konec souboru supabase/schema.sql v SQL Editoru.");
     }
     throw new Error(`Nahrání audia selhalo: ${uploadErr.message}`);
   }
 
   const { data: signed, error: signErr } = await sb.storage.from("hovory").createSignedUrl(storagePath, 60 * 60 * 24 * 365);
-  if (signErr || !signed?.signedUrl) {
-    const { data: pub } = sb.storage.from("hovory").getPublicUrl(storagePath);
-    return pub.publicUrl;
-  }
+  if (signErr) throw new Error(`Odkaz na nahrávku nejde vytvořit: ${signErr.message}`);
   return signed.signedUrl;
+}
+
+export async function smazAudioZeSupabase(fileName: string): Promise<void> {
+  const sb = klient();
+  const userId = (await sb.auth.getSession()).data.session?.user?.id;
+  if (!userId) throw new Error("Nahrávka je i v databázi. Nejdřív se přihlas v Nastavení → Synchronizace s PC.");
+  const { error } = await sb.storage.from("hovory").remove([`${userId}/${fileName}`]);
+  if (error) throw new Error(`Smazání z databáze selhalo: ${error.message}`);
+}
+
+/** Další nahrávka, která v databázi ještě není (zkušební nahrávky se neposílají). */
+export function dalsiDoCloudu(hovory: HovorZaznam[], zkusene: Set<string>): HovorZaznam | undefined {
+  return hovory.find((h) => !h.audioUrl && h.direction !== "test" && !zkusene.has(h.id));
 }

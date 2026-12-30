@@ -35,10 +35,12 @@ import { ToggleRow } from "@/components/ui/switch-pill";
 import {
   analyzujAudioGemini,
   analyzujPrepisGemini,
+  dalsiDoCloudu,
   nactiGeminiKlic,
   nahrajAudioDoSupabase,
   pouzivatGeminiAudio,
   pridejUkolDoKalendare,
+  smazAudioZeSupabase,
   zapisDoTabulkyKontakty,
 } from "@/lib/gemini-hovory";
 import {
@@ -76,6 +78,7 @@ import {
 } from "@/lib/hovory";
 import { nastavNahravani, sladNahravani, type StavNahravani } from "@/lib/hovory-program";
 import { isNative } from "@/lib/native";
+import { prihlasenJako } from "@/lib/supabase";
 
 const OBDOBI: { id: ObdobiFiltr; label: string }[] = [
   { id: "vse", label: "Vše" },
@@ -185,6 +188,7 @@ export function HovoryView({
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const autoZpracovane = React.useRef(new Set<string>());
   const autoPrepsane = React.useRef(new Set<string>());
+  const autoNahrane = React.useRef(new Set<string>());
 
   const native = isNative();
   const detail = hovory.find((h) => h.id === detailId) ?? null;
@@ -323,6 +327,33 @@ export function HovoryView({
     };
   }, [obnov, zpracujNoveHovory]);
 
+  const nahratDoCloudu = React.useCallback(async (h: HovorZaznam) => {
+    setCloudPrace(true);
+    try {
+      const { base64, fileName } = await nactiAudioBase64(h.id);
+      const url = await nahrajAudioDoSupabase(base64, fileName);
+      await upravMetaHovoru(h.id, { audioUrl: url });
+      return true;
+    } catch (e) {
+      setChyba(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      setCloudPrace(false);
+    }
+  }, []);
+
+  // Nahrávky jdou do databáze samy, jedna po druhé. Co neprojde, zkusí se znovu při dalším otevření záložky.
+  React.useEffect(() => {
+    if (!native || cloudPrace) return;
+    const dalsi = dalsiDoCloudu(hovory, autoNahrane.current);
+    if (!dalsi) return;
+    void prihlasenJako().then((kdo) => {
+      if (!kdo || autoNahrane.current.has(dalsi.id)) return;
+      autoNahrane.current.add(dalsi.id);
+      void nahratDoCloudu(dalsi);
+    });
+  }, [native, cloudPrace, hovory, nahratDoCloudu]);
+
   const chybiOpravneni =
     stav !== null &&
     (!stav.permissions.audio || !stav.permissions.phoneState || !stav.permissions.callLog);
@@ -391,20 +422,15 @@ export function HovoryView({
     setInfo("Poznámka uložena.");
   };
 
-  const nahratDoCloudu = async (h: HovorZaznam) => {
+  const nahratZnovu = async (h: HovorZaznam) => {
     setChyba("");
     setInfo("");
-    setCloudPrace(true);
-    try {
-      const { base64, fileName } = await nactiAudioBase64(h.id);
-      const url = await nahrajAudioDoSupabase(base64, fileName);
-      await upravMetaHovoru(h.id, { audioUrl: url });
-      setInfo("Audio nahráno do Supabase Storage (odkaz je v tabulce i pro PC).");
-    } catch (e) {
-      setChyba(e instanceof Error ? e.message : String(e));
-    } finally {
-      setCloudPrace(false);
-    }
+    if (await nahratDoCloudu(h)) setInfo("Nahrávka je v databázi, přehraješ ji i na PC.");
+  };
+
+  const smazatVsude = async (h: HovorZaznam) => {
+    if (h.audioUrl) await smazAudioZeSupabase(h.fileName);
+    await smazHovor(h.id);
   };
 
   const pridatDoKalendare = (ukol: HovorUkol, idx: number, h: HovorZaznam) => {
@@ -848,7 +874,7 @@ export function HovoryView({
                     variant="outline"
                     className="h-11 gap-1.5 text-[13px]"
                     disabled={cloudPrace}
-                    onClick={() => void nahratDoCloudu(detail)}
+                    onClick={() => void nahratZnovu(detail)}
                   >
                     <CloudUpload className="size-3.5" />
                     {cloudPrace ? "Nahrávám…" : detail.audioUrl ? "V cloudu (znovu)" : "Do cloudu (PC)"}
@@ -877,7 +903,7 @@ export function HovoryView({
               ) : detail.audioUrl ? (
                 <audio controls preload="none" src={detail.audioUrl} className="w-full" />
               ) : (
-                <p className="text-xs text-muted-foreground">Nahrávka je jen v telefonu. Aby šla přehrát i tady, dej v telefonu v detailu hovoru „Do cloudu (PC)“.</p>
+                <p className="text-xs text-muted-foreground">Nahrávka je zatím jen v telefonu. Do databáze ji pošle appka v telefonu, když v ní otevřeš Hovory.</p>
               )}
               {native && detail.audioUrl ? (
                 <p className="truncate text-[11px] text-muted-foreground">Cloud audio uloženo (v tabulce pro PC).</p>
@@ -897,7 +923,7 @@ export function HovoryView({
             : undefined
         }
         onPotvrdit={() => {
-          if (smazat) zkus(smazHovor(smazat.id));
+          if (smazat) zkus(smazatVsude(smazat));
         }}
       />
     </div>

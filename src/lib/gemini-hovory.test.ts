@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  dalsiDoCloudu,
   nactiGeminiKlic,
   nastavGeminiAudio,
   parsujGeminiJson,
@@ -8,6 +9,7 @@ import {
   ulozGeminiKlic,
   zapisDoTabulkyKontakty,
 } from "./gemini-hovory";
+import type { HovorZaznam } from "./hovory";
 import { nactiTabulky, novaTabulka, ulozTabulky } from "./tabulky";
 import { falesneUloziste } from "./test-uloziste";
 import { nactiUdalosti } from "./udalosti";
@@ -26,6 +28,14 @@ describe("gemini-hovory", () => {
     expect(pouzivatGeminiAudio()).toBe(true);
     ulozGeminiKlic("");
     expect(nactiGeminiKlic()).toBe("");
+  });
+
+  it("do databáze pošle jen skutečné hovory, které tam ještě nejsou, a každý zkusí jednou", () => {
+    const hovor = (id: string, zmena: Partial<HovorZaznam> = {}) => ({ id, direction: "incoming", ...zmena }) as HovorZaznam;
+    const hovory = [hovor("hotovy", { audioUrl: "https://x" }), hovor("zkouska", { direction: "test" }), hovor("a"), hovor("b")];
+    expect(dalsiDoCloudu(hovory, new Set())?.id).toBe("a");
+    expect(dalsiDoCloudu(hovory, new Set(["a"]))?.id).toBe("b");
+    expect(dalsiDoCloudu(hovory, new Set(["a", "b"]))).toBeUndefined();
   });
 
   it("parsuje JSON z Gemini včetně markdown bloku a filtruje neplatný výsledek", () => {

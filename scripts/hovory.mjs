@@ -7,12 +7,14 @@
  *   npm run hovory -- stop      ukončit
  *   npm run hovory -- hlidej    běží na pozadí v PC a program spustí sám, kdykoli je telefon na kabelu a program
  *                               neběží (po restartu telefonu). Pouští ho úloha Windows „Slave hovory" po přihlášení,
- *                               záznam je v `hovory-hlidani.log`.
+ *                               záznam je v `hovory-hlidani.log`. Rozšíření v Kiwi přitom posílá úplný seznam tabů.
+ *   npm run hovory -- taby      jen ten seznam tabů, hned
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { posliTaby } from "./kiwi-taby.mjs";
 
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), "..")); // relativní cesty níž vedou z kořene repa
 
@@ -38,14 +40,15 @@ const nejnovejsi = (slozka) => {
 };
 
 const prikaz = process.argv[2] ?? "start";
-if (!["start", "stav", "zkouska", "stop", "hlidej"].includes(prikaz)) {
-  console.error(`Neznámý příkaz ${prikaz}. Jde: start, stav, zkouska, stop, hlidej.`);
+if (!["start", "stav", "zkouska", "stop", "hlidej", "taby"].includes(prikaz)) {
+  console.error(`Neznámý příkaz ${prikaz}. Jde: start, stav, zkouska, stop, hlidej, taby.`);
   process.exit(1);
 }
 
 if (prikaz === "hlidej") {
   const zeptej = (prikazVTelefonu) => spawnSync(`${SDK}/platform-tools/adb${exe}`, ["shell", prikazVTelefonu], { encoding: "utf8" });
   let posledni = "";
+  let tabyKdy = 0;
   for (;;) {
     // boot_completed: hned po startu telefonu ještě neběží služby, které program potřebuje
     const pripraveny = zeptej("getprop sys.boot_completed").stdout?.trim() === "1";
@@ -55,7 +58,15 @@ if (prikaz === "hlidej") {
       const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "start"], { encoding: "utf8" });
       vypis = `${r.stdout}${r.stderr}`.trim();
     }
-    const radek = `${stav}${vypis ? `\n${vypis}` : ""}`;
+    let taby = "";
+    if (pripraveny && Date.now() - tabyKdy > 60_000) {
+      try {
+        if ((await posliTaby(`${SDK}/platform-tools/adb${exe}`)) !== null) tabyKdy = Date.now();
+      } catch (e) {
+        taby = `\ntaby z Kiwi: ${e.message}`;
+      }
+    }
+    const radek = `${stav}${vypis ? `\n${vypis}` : ""}${taby}`;
     if (radek !== posledni) appendFileSync("hovory-hlidani.log", `${new Date().toLocaleString("cs-CZ")} ${radek}\n`); // opakované nezdary jen jednou
     posledni = radek;
     await new Promise((r) => setTimeout(r, 15_000));
@@ -69,7 +80,17 @@ if (!/\tdevice$/m.test(adb("devices").replace(/\r/g, ""))) {
 const UKONCI = "for p in $(pidof slave_hovory); do kill $p; done";
 const bezi = () => adb("shell", "pidof slave_hovory || true") !== "";
 
-if (prikaz === "stav") {
+if (prikaz === "taby") {
+  // Rozšíření se budí jednou za minutu.
+  const konec = Date.now() + 75_000;
+  let pocet = null;
+  while (pocet === null && Date.now() < konec) {
+    pocet = await posliTaby(`${SDK}/platform-tools/adb${exe}`);
+    if (pocet === null) await new Promise((r) => setTimeout(r, 1500));
+  }
+  console.log(pocet === null ? "Kiwi neběží nebo v něm chybí rozšíření S/_ave Taby." : `Tabů v seznamu: ${pocet}.`);
+  if (pocet === null) process.exitCode = 1;
+} else if (prikaz === "stav") {
   console.log(bezi() ? "Program běží." : "Program neběží.");
   console.log(adb("shell", `tail -n 20 ${LOG} 2>/dev/null || true`));
 } else if (prikaz === "stop") {

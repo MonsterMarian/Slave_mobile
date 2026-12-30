@@ -106,3 +106,11 @@ alter table public.aktivita enable row level security;
 drop policy if exists vlastni on public.aktivita;
 create policy vlastni on public.aktivita for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Nahrávky hovorů: soukromé úložiště, každý účet vidí jen svou složku `<user_id>/`.
+insert into storage.buckets (id, name, public) values ('hovory', 'hovory', false)
+  on conflict (id) do update set public = false;
+drop policy if exists hovory_vlastni on storage.objects;
+create policy hovory_vlastni on storage.objects for all to authenticated
+  using (bucket_id = 'hovory' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'hovory' and (storage.foldername(name))[1] = (select auth.uid())::text);

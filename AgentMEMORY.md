@@ -38,7 +38,12 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - 2026-12-30 — Hovory na PC: web je čte z tabulky `hovory-vodafone` (`hovoryZTabulky`), jen ke čtení; přehrát jde to, co je v cloudu.
   Dřív otevření záložky na webu tabulku přepsalo prázdnou a ta se synchronizovala - `synchronizujTabulkuHovoru` teď píše jen v telefonu.
 - 2026-12-30 — Taby z Kiwi: rozšíření vidí jen načtené taby (změřeno 1 ze 13), zbytek je paměť i se zavřenými. Úplný seznam dává USB ladění
-  (`chrome_devtools_remote` `/json`), jednorázově doplněno. Trvale by ho uměl číst HovoryProgram (účet shell) - NEUDĚLÁNO.
+  (`chrome_devtools_remote` `/json`) a posílá ho `scripts/kiwi-taby.mjs`: sám při `hovory hlidej`, ručně `npm run hovory -- taby`.
+  Program v telefonu (účet shell) to číst neumí, Android ho k ladicímu rozhraní nepustí (Permission denied), jde to jen přes ADB.
+  Anonymní taby `/json` neoznačuje: pozná je oznámení `incognito_tabs_open`, pak projdou jen adresy, které rozšíření už zná.
+- 2026-12-30 — Nahrávky hovorů jdou do Supabase Storage `hovory` samy (záložka Hovory v telefonu, `dalsiDoCloudu`), smazání hovoru
+  smaže i kopii. Úložiště zakládá konec `supabase/schema.sql`, spouští se ručně v SQL Editoru.
+- 2026-12-30 — Úloha Windows „Slave hovory“ na PC NENÍ (zjištěno), hlídání proto samo neběží, dokud se nezaloží.
 - 2026-12-30 — `SlaveMobil.exe` na ploše PC (`pc/prehled.cs`, `npm run pc:exe`): web verze ve vlastním okně Chromu. Web na Pages
   se nasazuje zvlášť (`npm run pages`), OTA ho neaktualizuje - po vydání OTA nasadit i web, jinak je PC pozadu.
 - 2026-12-23 — Hovory se nahrávají z linky programem mimo appku: `telefon/HovoryProgram.java` (app_process pod účtem shell, zdroj
