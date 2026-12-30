@@ -35,6 +35,8 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-30 — `SlaveMobil.exe` na ploše PC (`pc/prehled.cs`, `npm run pc:exe`): web verze ve vlastním okně Chromu. Web na Pages
+  se nasazuje zvlášť (`npm run pages`), OTA ho neaktualizuje - po vydání OTA nasadit i web, jinak je PC pozadu.
 - 2026-12-23 — Hovory se nahrávají z linky programem mimo appku: `telefon/HovoryProgram.java` (app_process pod účtem shell, zdroj
   VOICE_CALL), spouští `scripts/hovory.mjs`. Ověřeno skutečným hovorem na Vodafone: protistrana čistě bez reproduktoru, přepis,
   číslo, jméno. Obě strany v nahrávce potvrdil uživatel poslechem; příchozí hovor a vytažení kabelu nevyzkoušené. Odorik odstraněný celý (web, plugin, Supabase funkce v repu).

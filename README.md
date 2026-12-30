@@ -41,6 +41,17 @@ Synchronizace jde přes Supabase projekt společný s MicroWins a BetterNotes (j
 pro všechny appky). Adresa a publishable klíč jsou natvrdo v `src/lib/supabase.ts`,
 schéma v [`supabase/schema.sql`](supabase/schema.sql).
 
+## Appka na PC
+
+`SlaveMobil.exe` na ploše otevře web verzi (<https://monstermarian.github.io/Slave_mobile/>) ve vlastním
+okně Chromu. Zdroj je `pc/prehled.cs`, sestavení:
+
+```bash
+npm run pc:exe
+```
+
+Web se nasazuje zvlášť přes `npm run pages`. Bez toho zůstane na PC starší verze než v telefonu.
+
 ## Příkazy z telefonu na PC
 
 Vyřizuje je Slave (`desktop-agent/sidecar/tools/prikazy_telefon.py`), stačí, když běží

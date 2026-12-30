@@ -19,6 +19,7 @@
     "android:release": "npm run ota:bundle && npm run android:sync && node scripts/gradle.mjs assembleRelease && npm run android:sign",
     "android:sign": "node scripts/sign-apk.mjs",
     "pages": "node scripts/pages.mjs",
+    "pc:exe": "%WINDIR%\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe /nologo /target:winexe /win32icon:assets\\icon.ico /out:\"%USERPROFILE%\\Desktop\\SlaveMobil.exe\" pc\\prehled.cs",
     "hovory": "node scripts/hovory.mjs",
     "most": "node pc/most.mjs",
     "db": "node pc/db.mjs"
