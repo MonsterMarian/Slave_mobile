@@ -585,7 +585,7 @@ export function HovoryView({
 
       {hovory.length === 0 ? (
         <Prazdno icon={Phone} nadpis="Zatím žádné hovory">
-          <p>{native ? "Zavolej z Vodafone SIM nebo zkus zkušební nahrávku v části Nahrávání." : "Nahrané hovory najdeš v telefonu a v tabulce Hovory Vodafone."}</p>
+          <p>{native ? "Zavolej z Vodafone SIM nebo zkus zkušební nahrávku v části Nahrávání." : "Hovory sem pošle telefon, jakmile v něm otevřeš appku. Přihlášení je v Nastavení, tady i v telefonu."}</p>
         </Prazdno>
       ) : zobrazene.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">Žádný hovor neodpovídá filtru.</p>
@@ -596,14 +596,16 @@ export function HovoryView({
             const Smer = h.direction === "incoming" ? PhoneIncoming : PhoneOutgoing;
             return (
               <li key={h.id} className="flex items-start gap-3 rounded-2xl border bg-card p-3">
-                <Button
-                  variant={hraje ? "brand" : "secondary"}
-                  className="size-11 shrink-0 rounded-full p-0"
-                  aria-label={hraje ? "Pozastavit přehrávání" : `Přehrát hovor ${h.contactName || h.number}`}
-                  onClick={() => void togglePlay(h.id)}
-                >
-                  {hraje ? <Pause className="fill-current" /> : <Play className="fill-current" />}
-                </Button>
+                {native ? (
+                  <Button
+                    variant={hraje ? "brand" : "secondary"}
+                    className="size-11 shrink-0 rounded-full p-0"
+                    aria-label={hraje ? "Pozastavit přehrávání" : `Přehrát hovor ${h.contactName || h.number}`}
+                    onClick={() => void togglePlay(h.id)}
+                  >
+                    {hraje ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+                  </Button>
+                ) : null}
                 <button type="button" onClick={() => setDetailId(h.id)} className="flex min-w-0 flex-1 flex-col gap-1 text-left">
                   <span className="flex w-full items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{h.contactName || h.number || "Neznámé číslo"}</span>
@@ -629,7 +631,7 @@ export function HovoryView({
         </ul>
       )}
 
-      {!maGeminiKlic ? (
+      {native && !maGeminiKlic ? (
         <button type="button" onClick={doNastaveni} className="flex min-h-14 items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left">
           <Sparkles className="size-5 shrink-0 text-brand" />
           <span className="flex-1 text-sm text-muted-foreground">
@@ -660,109 +662,122 @@ export function HovoryView({
               {hlasky}
 
               {/* Mini CRM: Výsledek + Poznámka */}
-              <div className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3">
-                <span className="text-xs font-medium text-muted-foreground">Jak to dopadlo</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {VYSLEDKY_HOVORU.map((v) => (
-                    <Cip key={v} on={detail.outcome === v} onClick={() => zkus(ulozitVysledek(detail, v))}>
-                      {v}
-                    </Cip>
-                  ))}
-                </div>
-                <div className="flex gap-2 pt-1">
-                  <Input
-                    value={poznamkaDraft}
-                    onChange={(e) => setPoznamkaDraft(e.target.value)}
-                    placeholder="Poznámka k hovoru…"
-                    className="h-11 text-sm"
-                  />
-                  <Button variant="secondary" className="h-11 shrink-0 px-3 text-xs" onClick={() => zkus(ulozitPoznamku(detail))}>
-                    Uložit
-                  </Button>
-                </div>
-                <Button
-                  variant="outline"
-                  className="h-11 justify-start gap-1.5 text-[13px]"
-                  onClick={() => zapsatDoKontaktu(detail)}
-                >
-                  <UserPlus className="size-4 text-brand" /> Zapsat status do tabulky Kontakty
-                </Button>
-              </div>
-
-              {/* Gemini AI: Přepis s mluvčími + Shrnutí + Úkoly */}
-              <div className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-[13px] font-medium">
-                    <Sparkles className="size-3.5 text-brand" /> Gemini AI
-                  </span>
-                  {!maGeminiKlic && (
-                    <button type="button" onClick={doNastaveni} className="text-xs text-brand underline">
-                      Nastavit API klíč
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="brand"
-                    className="h-11 gap-1.5 text-[13px]"
-                    disabled={aiPrace}
-                    onClick={() => void spustGeminiAudio(detail)}
-                  >
-                    <Sparkles className="size-3.5" />
-                    {aiPrace ? "Analyzuji…" : "Přepis (Já/Volaný) + shrnutí"}
-                  </Button>
+              {native ? (
+                <div className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3">
+                  <span className="text-xs font-medium text-muted-foreground">Jak to dopadlo</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {VYSLEDKY_HOVORU.map((v) => (
+                      <Cip key={v} on={detail.outcome === v} onClick={() => zkus(ulozitVysledek(detail, v))}>
+                        {v}
+                      </Cip>
+                    ))}
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <Input
+                      value={poznamkaDraft}
+                      onChange={(e) => setPoznamkaDraft(e.target.value)}
+                      placeholder="Poznámka k hovoru…"
+                      className="h-11 text-sm"
+                    />
+                    <Button variant="secondary" className="h-11 shrink-0 px-3 text-xs" onClick={() => zkus(ulozitPoznamku(detail))}>
+                      Uložit
+                    </Button>
+                  </div>
                   <Button
                     variant="outline"
-                    className="h-11 gap-1.5 text-[13px]"
-                    disabled={aiPrace || !detail.transcript}
-                    onClick={() => void spustGeminiShrnuti(detail)}
+                    className="h-11 justify-start gap-1.5 text-[13px]"
+                    onClick={() => zapsatDoKontaktu(detail)}
                   >
-                    Shrnout text
+                    <UserPlus className="size-4 text-brand" /> Zapsat status do tabulky Kontakty
                   </Button>
                 </div>
+              ) : detail.outcome || detail.note ? (
+                <div className="flex flex-col items-start gap-1.5 rounded-xl bg-muted/50 p-3">
+                  <span className="text-xs font-medium text-muted-foreground">Jak to dopadlo</span>
+                  {detail.outcome ? <Badge variant="brand">{detail.outcome}</Badge> : null}
+                  {detail.note ? <p className="select-text text-sm">{detail.note}</p> : null}
+                </div>
+              ) : null}
 
-                {detail.summary ? (
-                  <div className="select-text whitespace-pre-wrap rounded-xl bg-card p-3 text-sm leading-relaxed">
-                    {detail.summary}
+              {/* Gemini AI: Přepis s mluvčími + Shrnutí + Úkoly */}
+              {native || detail.summary ? (
+                <div className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                      <Sparkles className="size-3.5 text-brand" /> Gemini AI
+                    </span>
+                    {native && !maGeminiKlic && (
+                      <button type="button" onClick={doNastaveni} className="text-xs text-brand underline">
+                        Nastavit API klíč
+                      </button>
+                    )}
                   </div>
-                ) : null}
+                  {native ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="brand"
+                        className="h-11 gap-1.5 text-[13px]"
+                        disabled={aiPrace}
+                        onClick={() => void spustGeminiAudio(detail)}
+                      >
+                        <Sparkles className="size-3.5" />
+                        {aiPrace ? "Analyzuji…" : "Přepis (Já/Volaný) + shrnutí"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="h-11 gap-1.5 text-[13px]"
+                        disabled={aiPrace || !detail.transcript}
+                        onClick={() => void spustGeminiShrnuti(detail)}
+                      >
+                        Shrnout text
+                      </Button>
+                    </div>
+                  ) : null}
 
-                {detail.tasks && detail.tasks.length > 0 ? (
-                  <div className="flex flex-col gap-1.5 pt-1">
-                    <span className="text-xs font-medium text-muted-foreground">Domluvené úkoly / termíny</span>
-                    {detail.tasks.map((u, idx) => {
-                      const pridano = Boolean(pridaneUkoly[`${detail.id}:${idx}`]);
-                      return (
-                        <div key={`${u.title}-${idx}`} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-medium">{u.title}</div>
-                            {(u.date || u.time) && (
-                              <div className="text-[11px] text-muted-foreground">
-                                {[u.date, u.time].filter(Boolean).join(" ")}
-                              </div>
-                            )}
+                  {detail.summary ? (
+                    <div className="select-text whitespace-pre-wrap rounded-xl bg-card p-3 text-sm leading-relaxed">
+                      {detail.summary}
+                    </div>
+                  ) : null}
+
+                  {detail.tasks && detail.tasks.length > 0 ? (
+                    <div className="flex flex-col gap-1.5 pt-1">
+                      <span className="text-xs font-medium text-muted-foreground">Domluvené úkoly / termíny</span>
+                      {detail.tasks.map((u, idx) => {
+                        const pridano = Boolean(pridaneUkoly[`${detail.id}:${idx}`]);
+                        return (
+                          <div key={`${u.title}-${idx}`} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-medium">{u.title}</div>
+                              {(u.date || u.time) && (
+                                <div className="text-[11px] text-muted-foreground">
+                                  {[u.date, u.time].filter(Boolean).join(" ")}
+                                </div>
+                              )}
+                            </div>
+                            <Button
+                              variant={pridano ? "secondary" : "outline"}
+                              className="h-10 shrink-0 gap-1 px-2 text-xs"
+                              disabled={pridano}
+                              onClick={() => pridatDoKalendare(u, idx, detail)}
+                            >
+                              {pridano ? <Check className="size-3.5" /> : <CalendarPlus className="size-3.5 text-brand" />}
+                              {pridano ? "V kalendáři" : "Kalendář"}
+                            </Button>
                           </div>
-                          <Button
-                            variant={pridano ? "secondary" : "outline"}
-                            className="h-10 shrink-0 gap-1 px-2 text-xs"
-                            disabled={pridano}
-                            onClick={() => pridatDoKalendare(u, idx, detail)}
-                          >
-                            {pridano ? <Check className="size-3.5" /> : <CalendarPlus className="size-3.5 text-brand" />}
-                            {pridano ? "V kalendáři" : "Kalendář"}
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* Přepis s barevným rozlišením Já / Protistrana */}
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-muted-foreground">Přepis hovoru</span>
-                  {detail.transcript &&
+                  {native &&
+                  detail.transcript &&
                   !rozdelMluvci(detail.transcript).some((r) => r.mluvci !== null) ? (
                     <button
                       type="button"
@@ -816,49 +831,55 @@ export function HovoryView({
               ) : null}
 
               {/* Akce: Přehrát, Sdílet, Cloud, Přepis v telefonu */}
-              <div className="flex flex-wrap gap-2">
-                <Button variant="brand" className="h-11 gap-1.5 text-[13px]" onClick={() => void togglePlay(detail.id)}>
-                  {prehr.playingId === detail.id && prehr.playing ? (
-                    <Pause className="size-3.5" />
-                  ) : (
-                    <Play className="size-3.5" />
-                  )}
-                  {prehr.playingId === detail.id && prehr.playing ? "Pozastavit" : "Přehrát"}
-                </Button>
-                <Button variant="outline" className="h-11 gap-1.5 text-[13px]" onClick={() => zkus(sdilejHovor(detail))}>
-                  <Share2 className="size-3.5" /> Sdílet (.wav + text)
-                </Button>
-                <Button
-                  variant="outline"
-                  className="h-11 gap-1.5 text-[13px]"
-                  disabled={cloudPrace}
-                  onClick={() => void nahratDoCloudu(detail)}
-                >
-                  <CloudUpload className="size-3.5" />
-                  {cloudPrace ? "Nahrávám…" : detail.audioUrl ? "V cloudu (znovu)" : "Do cloudu (PC)"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="h-11 gap-1.5 text-[13px]"
-                  onClick={() => {
-                    zkus(prepisHovorZnovu(detail.id));
-                    setDetailId(null);
-                  }}
-                >
-                  <RefreshCw className="size-3.5" /> Přepsat v telefonu
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="h-11 gap-1.5 text-[13px] text-destructive"
-                  onClick={() => {
-                    setDetailId(null);
-                    setSmazat(detail);
-                  }}
-                >
-                  <Trash2 className="size-3.5" /> Smazat
-                </Button>
-              </div>
-              {detail.audioUrl ? (
+              {native ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="brand" className="h-11 gap-1.5 text-[13px]" onClick={() => void togglePlay(detail.id)}>
+                    {prehr.playingId === detail.id && prehr.playing ? (
+                      <Pause className="size-3.5" />
+                    ) : (
+                      <Play className="size-3.5" />
+                    )}
+                    {prehr.playingId === detail.id && prehr.playing ? "Pozastavit" : "Přehrát"}
+                  </Button>
+                  <Button variant="outline" className="h-11 gap-1.5 text-[13px]" onClick={() => zkus(sdilejHovor(detail))}>
+                    <Share2 className="size-3.5" /> Sdílet (.wav + text)
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="h-11 gap-1.5 text-[13px]"
+                    disabled={cloudPrace}
+                    onClick={() => void nahratDoCloudu(detail)}
+                  >
+                    <CloudUpload className="size-3.5" />
+                    {cloudPrace ? "Nahrávám…" : detail.audioUrl ? "V cloudu (znovu)" : "Do cloudu (PC)"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="h-11 gap-1.5 text-[13px]"
+                    onClick={() => {
+                      zkus(prepisHovorZnovu(detail.id));
+                      setDetailId(null);
+                    }}
+                  >
+                    <RefreshCw className="size-3.5" /> Přepsat v telefonu
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="h-11 gap-1.5 text-[13px] text-destructive"
+                    onClick={() => {
+                      setDetailId(null);
+                      setSmazat(detail);
+                    }}
+                  >
+                    <Trash2 className="size-3.5" /> Smazat
+                  </Button>
+                </div>
+              ) : detail.audioUrl ? (
+                <audio controls preload="none" src={detail.audioUrl} className="w-full" />
+              ) : (
+                <p className="text-xs text-muted-foreground">Nahrávka je jen v telefonu. Aby šla přehrát i tady, dej v telefonu v detailu hovoru „Do cloudu (PC)“.</p>
+              )}
+              {native && detail.audioUrl ? (
                 <p className="truncate text-[11px] text-muted-foreground">Cloud audio uloženo (v tabulce pro PC).</p>
               ) : null}
             </div>

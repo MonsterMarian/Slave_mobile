@@ -1,11 +1,17 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const prostredi = vi.hoisted(() => ({ telefon: true }));
+vi.mock("./native", () => ({ isNative: () => prostredi.telefon }));
+
 import {
   filtrujHovory,
   formatujDatumHovoru,
   formatujDelku,
   HOVORY_TABULKA_ID,
   HOVORY_TABULKA_NAZEV,
+  hovoryZTabulky,
   lokaceHovoru,
+  nactiHovory,
   odhadLokaceCisla,
   rozdelMluvci,
   sestavTabulkuHovoru,
@@ -38,6 +44,7 @@ const vzorek = (overrides: Partial<HovorZaznam> = {}): HovorZaznam => ({
 describe("hovory", () => {
   beforeEach(() => {
     falesneUloziste();
+    prostredi.telefon = true;
   });
 
   it("formátuje délku a datum hovoru", () => {
@@ -138,5 +145,29 @@ describe("hovory", () => {
 
     // Podruhé se stejnými daty nehlásí změnu
     expect(synchronizujTabulkuHovoru(list)).toBe(false);
+  });
+
+  it("na PC ukáže hovory z tabulky a tabulku od telefonu nepřepíše", async () => {
+    const hovory = [
+      vzorek({ timestamp: new Date(2026, 11, 30, 14, 56).getTime(), outcome: "Zájem", note: "poslat nabídku", summary: "• Schůzka", audioUrl: "https://example.com/a.wav", durationSec: 3725 }),
+      vzorek({ number: "", contactName: "", direction: "incoming", transcript: "" }),
+    ];
+    synchronizujTabulkuHovoru(hovory);
+    const odTelefonu = JSON.stringify(nactiTabulky());
+
+    prostredi.telefon = false;
+    const [novy, stary] = await nactiHovory();
+    expect(novy).toMatchObject({
+      timestamp: hovory[0].timestamp, number: "+420777123456", contactName: "Jan Novák", location: "Česko (mobil)", outcome: "Zájem",
+      note: "poslat nabídku", summary: "• Schůzka", audioUrl: "https://example.com/a.wav", durationSec: 3725, direction: "outgoing",
+      transcript: "Ahoj, domluvíme se na zítra.",
+    });
+    expect(stary).toMatchObject({ number: "", direction: "incoming", durationSec: 83, fileName: "call_1.wav" });
+    expect(stary.audioUrl).toBeUndefined();
+
+    // Otevření záložky na PC dřív tabulku přepsalo prázdnou a ta se synchronizovala dál.
+    expect(synchronizujTabulkuHovoru([])).toBe(false);
+    expect(JSON.stringify(nactiTabulky())).toBe(odTelefonu);
+    expect(hovoryZTabulky(undefined)).toEqual([]);
   });
 });

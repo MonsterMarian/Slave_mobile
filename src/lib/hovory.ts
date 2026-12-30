@@ -4,7 +4,7 @@
  */
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { isNative } from "./native";
-import { upravMimoPohled } from "./sync";
+import { odebirej, upravMimoPohled } from "./sync";
 import { nactiTabulky, novyList, ulozTabulky, type List, type Tabulka } from "./tabulky";
 
 export type StavPrepisu = "pending" | "transcribing" | "done" | "error";
@@ -332,7 +332,7 @@ export function sestavTabulkuHovoru(hovory: HovorZaznam[], existujici?: Tabulka)
     const r = idx + 1;
     const radka = [
       formatujDatumHovoru(h.timestamp),
-      h.number || "Neznámé číslo",
+      h.number || CISLO_NEZNAME,
       h.contactName || "",
       lokaceHovoru(h),
       smerPopisek(h.direction),
@@ -365,6 +365,43 @@ export function sestavTabulkuHovoru(hovory: HovorZaznam[], existujici?: Tabulka)
   };
 }
 
+const CISLO_NEZNAME = "Neznámé číslo";
+
+/** Opak `sestavTabulkuHovoru`: na PC nahrávky nejsou, hovory se tam čtou ze synchronizované tabulky. */
+export function hovoryZTabulky(tabulka: Tabulka | undefined): HovorZaznam[] {
+  const bunky = tabulka?.listy[0]?.bunky ?? {};
+  const radku = Math.max(0, ...Object.keys(bunky).map((k) => Number(k.split(",")[0])));
+  const hovory: HovorZaznam[] = [];
+  for (let r = 1; r <= radku; r++) {
+    const b = (sloupec: (typeof ZAHLAVI)[number]) => bunky[`${r},${ZAHLAVI.indexOf(sloupec)}`] ?? "";
+    const d = /^(\d+)\. (\d+)\. (\d+) (\d+):(\d+)$/.exec(b("Datum"));
+    if (!d) continue;
+    const audio = b("Audio");
+    const vCloudu = audio.startsWith("https://");
+    hovory.push({
+      id: [b("Datum"), b("Číslo"), b("Délka"), audio].join("|"),
+      timestamp: new Date(+d[3], +d[2] - 1, +d[1], +d[4], +d[5]).getTime(),
+      number: b("Číslo") === CISLO_NEZNAME ? "" : b("Číslo"),
+      contactName: b("Kontakt"),
+      location: b("Lokace"),
+      outcome: VYSLEDKY_HOVORU.find((v) => v === b("Výsledek")) ?? "",
+      note: b("Poznámka"),
+      summary: b("Shrnutí"),
+      ...(vCloudu ? { audioUrl: audio } : {}),
+      durationSec: b("Délka").split(":").reduce((s, x) => s * 60 + (Number(x) || 0), 0),
+      direction: ["outgoing", "incoming", "test"].find((s) => smerPopisek(s) === b("Směr")) ?? b("Směr"),
+      simName: b("SIM"),
+      audioPath: "",
+      fileName: vCloudu ? "" : audio,
+      fileSize: 0,
+      transcript: b("Přepis"),
+      transcriptStatus: "done",
+      transcriptError: "",
+    });
+  }
+  return hovory;
+}
+
 function stejneBunky(a: Record<string, string>, b: Record<string, string>): boolean {
   const ka = Object.keys(a);
   const kb = Object.keys(b);
@@ -377,9 +414,10 @@ function stejneBunky(a: Record<string, string>, b: Record<string, string>): bool
 
 /**
  * Zapíše aktuální hovory do tabulky „Hovory Vodafone“ v `slave:tabulky` a naplánuje sync.
- * Vrací true, pokud se tabulka skutečně změnila.
+ * Vrací true, pokud se tabulka skutečně změnila. Píše ji jen telefon, PC z ní hovory čte.
  */
 export function synchronizujTabulkuHovoru(hovory: HovorZaznam[]): boolean {
+  if (!isNative()) return false;
   if (!zmeniTabulkuHovoru(hovory)) return false;
   // Teprve teď se data čtou znovu: otevřený editor si před zápisem uložil, co měl rozepsané.
   return upravMimoPohled("tabulky", () => ulozTabulky(zmeniTabulkuHovoru(hovory) ?? nactiTabulky()));
@@ -398,7 +436,7 @@ function zmeniTabulkuHovoru(hovory: HovorZaznam[]): Tabulka[] | null {
   return idx >= 0 ? vsechny.map((t, i) => (i === idx ? nova : t)) : [nova, ...vsechny];
 }
 
-// --- Volání nativního pluginu (v prohlížeči vrací bezpečné výchozí hodnoty) ---
+// --- Volání nativního pluginu (v prohlížeči vrací bezpečné výchozí hodnoty, hovory z tabulky) ---
 
 const WEB_STATUS: StavHovoru = {
   enabled: false,
@@ -442,7 +480,7 @@ export async function nastavAutoReproduktor(enabled: boolean): Promise<StavHovor
 }
 
 export async function nactiHovory(): Promise<HovorZaznam[]> {
-  if (!isNative()) return [];
+  if (!isNative()) return hovoryZTabulky(nactiTabulky().find((t) => t.id === HOVORY_TABULKA_ID));
   const { calls } = await CallRecorder.listCalls();
   return Array.isArray(calls) ? calls : [];
 }
@@ -527,7 +565,7 @@ export async function odebirejHovory(
   onCalls: (calls: HovorZaznam[]) => void,
   onPlayback?: (stav: StavPrehravani) => void,
 ): Promise<() => void> {
-  if (!isNative()) return () => {};
+  if (!isNative()) return odebirej("tabulky", () => void nactiHovory().then(onCalls));
   const handles: PluginListenerHandle[] = [];
   handles.push(await CallRecorder.addListener("callsUpdated", ({ calls }) => onCalls(Array.isArray(calls) ? calls : [])));
   if (onPlayback) {

@@ -35,6 +35,10 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
 - Past: v Node na Windows `process.exit()` se supabase klientem padá na libuv assert → `process.exitCode`.
 
 ## Hotovo
+- 2026-12-30 — Hovory na PC: web je čte z tabulky `hovory-vodafone` (`hovoryZTabulky`), jen ke čtení; přehrát jde to, co je v cloudu.
+  Dřív otevření záložky na webu tabulku přepsalo prázdnou a ta se synchronizovala - `synchronizujTabulkuHovoru` teď píše jen v telefonu.
+- 2026-12-30 — Taby z Kiwi: rozšíření vidí jen načtené taby (změřeno 1 ze 13), zbytek je paměť i se zavřenými. Úplný seznam dává USB ladění
+  (`chrome_devtools_remote` `/json`), jednorázově doplněno. Trvale by ho uměl číst HovoryProgram (účet shell) - NEUDĚLÁNO.
 - 2026-12-30 — `SlaveMobil.exe` na ploše PC (`pc/prehled.cs`, `npm run pc:exe`): web verze ve vlastním okně Chromu. Web na Pages
   se nasazuje zvlášť (`npm run pages`), OTA ho neaktualizuje - po vydání OTA nasadit i web, jinak je PC pozadu.
 - 2026-12-23 — Hovory se nahrávají z linky programem mimo appku: `telefon/HovoryProgram.java` (app_process pod účtem shell, zdroj
