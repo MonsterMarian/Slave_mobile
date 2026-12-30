@@ -43,6 +43,7 @@ a synchronizovaná přes Supabase s PC (`pc/most.mjs` provádí příkazy z tele
   Anonymní taby `/json` neoznačuje: pozná je oznámení `incognito_tabs_open`, pak projdou jen adresy, které rozšíření už zná.
 - 2026-12-30 — Nahrávky hovorů jdou do Supabase Storage `hovory` samy (záložka Hovory v telefonu, `dalsiDoCloudu`), smazání hovoru
   smaže i kopii. Úložiště zakládá konec `supabase/schema.sql`, spouští se ručně v SQL Editoru.
+  V projektu založené 2026-12-30, ověřeno: 4 nahrávky v úložišti hrají na PC, bez přihlášení ani do cizí složky se nedá.
 - 2026-12-30 — Úloha Windows „Slave hovory“ na PC chyběla, založená znovu: po přihlášení `conhost.exe --headless node scripts\hovory.mjs hlidej`
   ve složce repa, bez časového limitu. Ověřeno: ukončený program v telefonu obnovila za 14 s. Zastavení úlohy node neukončí, ten je třeba ukončit zvlášť.
 - 2026-12-30 — `SlaveMobil.exe` na ploše PC (`pc/prehled.cs`, `npm run pc:exe`): web verze ve vlastním okně Chromu. Web na Pages
